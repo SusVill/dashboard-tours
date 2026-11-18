@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LoaderCircle, RefreshCw, Send, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
-import { nombreMes } from '@/lib/analytics';
+import { BASES, nombreMes } from '@/lib/analytics';
 
 const PRIORIDAD = {
   alta: 'bg-red-950/60 text-red-300 border-red-900/60',
@@ -20,7 +20,7 @@ export default function AiInsights({ activo, filtros, hayDatos }) {
   useEffect(() => {
     setResultado(null);
     setError('');
-  }, [filtros.mes, filtros.tour, filtros.canal]);
+  }, [filtros.base, filtros.mes, filtros.tour, filtros.canal]);
 
   const generar = async (e) => {
     e?.preventDefault();
@@ -29,7 +29,7 @@ export default function AiInsights({ activo, filtros, hayDatos }) {
     try {
       const r = await api('/api/recomendaciones', {
         method: 'POST',
-        body: { mes: filtros.mes !== 'todos' ? filtros.mes : null, tour: filtros.tour, canal: filtros.canal, pregunta: pregunta.trim() || undefined },
+        body: { base: filtros.base, mes: filtros.mes !== 'todos' ? filtros.mes : null, tour: filtros.tour, canal: filtros.canal, pregunta: pregunta.trim() || undefined },
       });
       setResultado(r);
     } catch (err) {
@@ -40,7 +40,8 @@ export default function AiInsights({ activo, filtros, hayDatos }) {
   };
 
   const alcance = [
-    filtros.mes !== 'todos' ? nombreMes(filtros.mes) : 'todo el archivo',
+    filtros.mes !== 'todos' ? `${nombreMes(filtros.mes)} (${BASES[filtros.base].corto})` : 'todo el archivo',
+    filtros.base === 'cancelacion' && 'solo cancelaciones',
     filtros.tour !== 'todos' && filtros.tour,
     filtros.canal !== 'todos' && filtros.canal,
   ].filter(Boolean).join(' · ');

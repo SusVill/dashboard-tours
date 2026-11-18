@@ -135,6 +135,16 @@ function parsearNumero(valor) {
     return isFinite(n) ? n : 0;
 }
 
+// Nombres de canal más claros para el dashboard
+const CANALES = {
+    backend: 'Venta directa (manual)', // reservas capturadas a mano en el panel de Bókun (WhatsApp, teléfono, en persona)
+};
+function nombreCanal(v) {
+    const t = String(v ?? '').trim().replace(/\/+$/, ''); // quita "/" final (mismaloyapuertovallarta.com/)
+    if (!t) return null;
+    return CANALES[t.toLowerCase()] || t;
+}
+
 const texto = (v, max = 255) => (v === null || v === undefined ? null : String(v).trim().slice(0, max) || null);
 
 // ---------- Lectura del archivo ----------
@@ -216,7 +226,7 @@ function normalizarReservas(filas) {
             // Montos en MXN (si hay tipo de cambio); el monto original se guarda aparte
             total_price_with_discount: aMxn(precioOriginal),
             currency: tc ? 'MXN' : monedaOriginal,
-            channel_title: texto(row.CHANNEL_TITLE ?? row.CHANNEL, 255),
+            channel_title: texto(nombreCanal(row.CHANNEL_TITLE ?? row.CHANNEL), 255),
             affiliate_commission: aMxn(comisionOriginal),
             discount_amount: aMxn(descuentoOriginal),
             precio_original: precioOriginal,

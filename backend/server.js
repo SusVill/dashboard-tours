@@ -146,12 +146,16 @@ app.delete('/api/reservas', async (req, res) => {
 // ============ Recomendaciones con Gemini ============
 app.post('/api/recomendaciones', async (req, res) => {
     // Se respetan los mismos filtros que el usuario tiene en pantalla
-    const { mes, tour, canal, pregunta } = req.body || {};
-    let sql = 'SELECT tour_normalizado, modalidad, start_date, status, total_participants, total_price_with_discount, currency, channel_title, affiliate_commission FROM reservaciones';
+    const { base, mes, tour, canal, pregunta } = req.body || {};
+    // Columna de fecha según la base elegida en el dashboard (lista cerrada: no se arma SQL con texto del usuario)
+    const campos = { tour: 'start_date', compra: 'creation_date', cancelacion: 'cancellation_date' };
+    const campo = campos[base] || 'start_date';
+    let sql = 'SELECT tour_normalizado, modalidad, start_date, creation_date, cancellation_date, status, total_participants, total_price_with_discount, currency, channel_title, affiliate_commission FROM reservaciones';
     const where = [];
     const params = [];
+    if (base === 'cancelacion') where.push("status LIKE '%CANCEL%'");
     if (mes && /^\d{4}-\d{2}$/.test(mes)) {
-        where.push("DATE_FORMAT(start_date, '%Y-%m') = ?");
+        where.push(`DATE_FORMAT(${campo}, '%Y-%m') = ?`);
         params.push(mes);
     }
     if (tour && tour !== 'todos') {
@@ -167,7 +171,7 @@ app.post('/api/recomendaciones', async (req, res) => {
     if (!rows.length) return res.status(400).json({ error: 'No hay datos para analizar. Sube primero un reporte de Bókun.' });
 
     try {
-        res.json(await generarRecomendaciones(rows, { pregunta }));
+        res.json(await generarRecomendaciones(rows, { pregunta, base: campos[base] ? base : 'tour' }));
     } catch (e) {
         console.error('Gemini:', e.message);
         res.status(e.status || 502).json({ error: 'No se pudieron generar recomendaciones: ' + e.message });

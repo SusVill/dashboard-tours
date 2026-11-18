@@ -10,9 +10,9 @@ import DashboardTable from './components/dashboard/DashboardTable';
 import UploadWidget from './components/dashboard/UploadWidget';
 import EmptyState from './components/dashboard/EmptyState';
 import { api, getToken, setToken, setUnauthorizedHandler } from './lib/api';
-import { esCancelada } from './lib/analytics';
+import { campoFecha, esCancelada } from './lib/analytics';
 
-const FILTROS_INICIALES = { mes: 'todos', tour: 'todos', canal: 'todos', estado: 'todos' };
+const FILTROS_INICIALES = { base: 'tour', mes: 'todos', tour: 'todos', canal: 'todos', estado: 'todos' };
 
 function App() {
   const [usuario, setUsuario] = useState(null);
@@ -72,18 +72,21 @@ function App() {
     await cargarDatos();
   };
 
-  const filtradas = useMemo(
-    () =>
-      reservas.filter((r) => {
-        if (filtros.mes !== 'todos' && !r.start_date?.startsWith(filtros.mes)) return false;
+  const filtradas = useMemo(() => {
+    const campo = campoFecha(filtros.base);
+    return reservas.filter((r) => {
+        // En "fecha de cancelación" solo cuentan las canceladas
+        if (filtros.base === 'cancelacion' && !esCancelada(r)) return false;
+        if (filtros.mes !== 'todos' && !r[campo]?.startsWith(filtros.mes)) return false;
         if (filtros.tour !== 'todos' && r.tour_normalizado !== filtros.tour) return false;
         if (filtros.canal !== 'todos' && r.channel_title !== filtros.canal) return false;
-        if (filtros.estado === 'activas' && esCancelada(r)) return false;
-        if (filtros.estado === 'canceladas' && !esCancelada(r)) return false;
+        if (filtros.base !== 'cancelacion') {
+          if (filtros.estado === 'activas' && esCancelada(r)) return false;
+          if (filtros.estado === 'canceladas' && !esCancelada(r)) return false;
+        }
         return true;
-      }),
-    [reservas, filtros]
-  );
+      });
+  }, [reservas, filtros]);
 
   if (verificando) {
     return (
@@ -127,11 +130,11 @@ function App() {
           <EmptyState onSubir={() => setSubirAbierto(true)} />
         ) : (
           <>
-            <FiltersBar reservas={reservas} filtros={filtros} setFiltros={setFiltros} total={filtradas.length} onReset={() => setFiltros(FILTROS_INICIALES)} />
-            <KpiCards reservas={filtradas} />
-            <AnalyticsCharts reservas={filtradas} porDia={filtros.mes !== 'todos'} />
+            <FiltersBar reservas={reservas} filtros={filtros} setFiltros={setFiltros} total={filtradas.length} onReset={() => setFiltros((f) => ({ ...FILTROS_INICIALES, base: f.base }))} />
+            <KpiCards reservas={filtradas} base={filtros.base} />
+            <AnalyticsCharts reservas={filtradas} porDia={filtros.mes !== 'todos'} base={filtros.base} />
             <AiInsights activo={geminiActivo} filtros={filtros} hayDatos={filtradas.length > 0} />
-            <DashboardTable reservas={filtradas} />
+            <DashboardTable reservas={filtradas} base={filtros.base} />
           </>
         )}
       </main>
