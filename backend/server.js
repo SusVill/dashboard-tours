@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -144,6 +145,12 @@ app.delete('/api/reservas', async (req, res) => {
 });
 
 // ============ Recomendaciones con Gemini ============
+// Caché en memoria: la misma consulta sobre los mismos datos no vuelve a gastar cuota de Gemini
+// (recargar la página, regresar a un filtro ya visto...). Se invalida sola si cambian los datos.
+const cacheIa = new Map();
+const CACHE_IA_HORAS = 12;
+const CACHE_IA_MAX = 200;
+
 app.post('/api/recomendaciones', async (req, res) => {
     // Se respetan los mismos filtros que el usuario tiene en pantalla
     const { base, mes, tour, canal, pregunta } = req.body || {};
@@ -170,8 +177,18 @@ app.post('/api/recomendaciones', async (req, res) => {
     const [rows] = await pool.query(sql, params);
     if (!rows.length) return res.status(400).json({ error: 'No hay datos para analizar. Sube primero un reporte de Bókun.' });
 
+    const huella = crypto.createHash('sha1').update(JSON.stringify(rows)).digest('hex');
+    const clave = JSON.stringify([huella, base, mes, tour, canal, String(pregunta || '').trim().toLowerCase()]);
+    const guardado = cacheIa.get(clave);
+    if (guardado && Date.now() - guardado.cuando < CACHE_IA_HORAS * 3600000 && !req.body?.forzar) {
+        return res.json({ ...guardado.resultado, desdeCache: true });
+    }
+
     try {
-        res.json(await generarRecomendaciones(rows, { pregunta, base: campos[base] ? base : 'tour' }));
+        const resultado = await generarRecomendaciones(rows, { pregunta, base: campos[base] ? base : 'tour' });
+        if (cacheIa.size >= CACHE_IA_MAX) cacheIa.delete(cacheIa.keys().next().value);
+        cacheIa.set(clave, { resultado, cuando: Date.now() });
+        res.json(resultado);
     } catch (e) {
         console.error('Gemini:', e.message);
         res.status(e.status || 502).json({ error: 'No se pudieron generar recomendaciones: ' + e.message });

@@ -11,6 +11,7 @@ import UploadWidget from './components/dashboard/UploadWidget';
 import EmptyState from './components/dashboard/EmptyState';
 import { api, getToken, setToken, setUnauthorizedHandler } from './lib/api';
 import { campoFecha, esCancelada } from './lib/analytics';
+import { useRecomendaciones } from './lib/useRecomendaciones';
 
 const FILTROS_INICIALES = { base: 'tour', mes: 'todos', tour: 'todos', canal: 'todos', estado: 'todos' };
 
@@ -25,6 +26,7 @@ function App() {
   const [errorDatos, setErrorDatos] = useState('');
   const [filtros, setFiltros] = useState(FILTROS_INICIALES);
   const [subirAbierto, setSubirAbierto] = useState(false);
+  const [versionDatos, setVersionDatos] = useState(0); // cambia con cada archivo nuevo
 
   const cerrarSesion = useCallback(() => {
     setToken(null);
@@ -70,6 +72,7 @@ function App() {
   const alSubir = async () => {
     setFiltros(FILTROS_INICIALES); // el archivo nuevo puede traer otros meses/tours
     await cargarDatos();
+    setVersionDatos((v) => v + 1);
   };
 
   const filtradas = useMemo(() => {
@@ -88,9 +91,14 @@ function App() {
       });
   }, [reservas, filtros]);
 
+  // Recomendaciones de Gemini: se generan solas y alimentan el panel, las gráficas y la tabla
+  const ia = useRecomendaciones({ activo: geminiActivo, filtros, hayDatos: filtradas.length > 0, version: versionDatos });
+  const lecturas = geminiActivo ? ia.resultado?.lecturas : null;
+  const cargandoIa = geminiActivo && ia.cargando;
+
   if (verificando) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+      <div className="min-h-screen bg-marino-950 flex items-center justify-center text-marino-400">
         <LoaderCircle className="h-6 w-6 animate-spin" />
       </div>
     );
@@ -113,7 +121,7 @@ function App() {
   const hayDatos = reservas.length > 0;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-marino-950 text-marino-100">
       <Header usuario={usuario} ultimaCarga={hayDatos ? ultimaCarga : null} onSubir={() => setSubirAbierto(true)} onLogout={cerrarSesion} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -132,9 +140,9 @@ function App() {
           <>
             <FiltersBar reservas={reservas} filtros={filtros} setFiltros={setFiltros} total={filtradas.length} onReset={() => setFiltros((f) => ({ ...FILTROS_INICIALES, base: f.base }))} />
             <KpiCards reservas={filtradas} base={filtros.base} />
-            <AnalyticsCharts reservas={filtradas} porDia={filtros.mes !== 'todos'} base={filtros.base} />
-            <AiInsights activo={geminiActivo} filtros={filtros} hayDatos={filtradas.length > 0} />
-            <DashboardTable reservas={filtradas} base={filtros.base} />
+            <AiInsights activo={geminiActivo} filtros={filtros} hayDatos={filtradas.length > 0} ia={ia} />
+            <AnalyticsCharts reservas={filtradas} porDia={filtros.mes !== 'todos'} base={filtros.base} lecturas={lecturas} cargandoIa={cargandoIa} />
+            <DashboardTable reservas={filtradas} base={filtros.base} lectura={lecturas?.tabla} cargandoIa={cargandoIa} />
           </>
         )}
       </main>
@@ -147,11 +155,11 @@ function App() {
 function Esqueleto() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="h-16 rounded-2xl bg-slate-900" />
+      <div className="h-16 rounded-2xl bg-marino-900" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-900" />)}
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-marino-900" />)}
       </div>
-      <div className="h-80 rounded-2xl bg-slate-900" />
+      <div className="h-80 rounded-2xl bg-marino-900" />
     </div>
   );
 }

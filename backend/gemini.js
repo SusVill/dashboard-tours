@@ -105,8 +105,16 @@ const esquemaRespuesta = {
                 required: ['titulo', 'detalle', 'prioridad'],
             },
         },
+        // Una lectura corta por cada gráfica / tabla del dashboard (mismas claves que usa el frontend)
+        lecturas: {
+            type: 'OBJECT',
+            properties: Object.fromEntries(
+                ['tiempo', 'semana', 'tours', 'canales', 'anticipacion', 'horarios', 'tabla'].map((k) => [k, { type: 'STRING' }])
+            ),
+            required: ['tiempo', 'semana', 'tours', 'canales', 'anticipacion', 'horarios', 'tabla'],
+        },
     },
-    required: ['resumen', 'hallazgos', 'recomendaciones'],
+    required: ['resumen', 'hallazgos', 'recomendaciones', 'lecturas'],
 };
 
 async function generarRecomendaciones(reservas, { pregunta, base = 'tour' } = {}) {
@@ -116,7 +124,7 @@ async function generarRecomendaciones(reservas, { pregunta, base = 'tour' } = {}
         err.status = 503;
         throw err;
     }
-    const modelo = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const modelo = process.env.GEMINI_MODEL || 'gemini-flash-latest';
     const resumen = construirResumen(reservas, base);
 
     const prompt = `Eres analista de negocio de "Mismaloya Xtreme", empresa de tours en bote en Puerto Vallarta / Bahía de Banderas, México (snorkel en Los Arcos, bioluminiscencia, pesca privada, renta de panga, Yelapa, Quimixto, avistamiento de ballenas).
@@ -125,30 +133,90 @@ Con base ÚNICAMENTE en el siguiente resumen de ventas exportado de Bókun (las 
 - "resumen": 2-3 oraciones sobre el desempeño del periodo.
 - "hallazgos": 3 a 5 observaciones concretas citando cifras del resumen.
 - "recomendaciones": 4 a 6 acciones concretas y accionables (precios, promoción, canales, horarios/días, anticipación de compra, política de cancelación, paquetes, temporada), indicando el tour al que aplican y prioridad alta/media/baja.
+- "lecturas": para cada gráfica del dashboard, 1 o 2 oraciones (máx. 45 palabras) que le expliquen a alguien sin experiencia en datos qué está viendo y qué significa para el negocio, con la cifra clave. Claves:
+  - "tiempo": ${base === 'cancelacion' ? 'cancelaciones' : 'ingresos'} por mes (usa por_mes_del_tour o por_mes_de_compra según la base de fechas).
+  - "semana": reservaciones por día de la semana (por_dia_semana).
+  - "tours": ${base === 'cancelacion' ? 'cancelaciones' : 'ingresos'} por tour (por_tour).
+  - "canales": reservaciones por canal de venta (por_canal).
+  - "anticipacion": ${base === 'cancelacion' ? 'con cuántos días de aviso cancelan (aviso_de_cancelacion)' : 'con cuántos días de anticipación compran (anticipacion_de_compra)'}.
+  - "horarios": reservaciones por hora de salida (por_horario_salida).
+  - "tabla": cómo usar la tabla de detalle de reservaciones (buscar, ordenar por columna) y qué conviene revisar en ella según estos datos.
 
 No inventes datos que no estén en el resumen. Escribe en español de México, tono profesional y directo.
 ${pregunta ? `\nPregunta específica del gerente: ${String(pregunta).slice(0, 500)}\n` : ''}
 RESUMEN (JSON):
 ${JSON.stringify(resumen)}`;
 
-    const resp = await fetch(`${API_URL}/${encodeURIComponent(modelo)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-                temperature: 0.4,
-                responseMimeType: 'application/json',
-                responseSchema: esquemaRespuesta,
-            },
-        }),
-        signal: AbortSignal.timeout(60000),
+    const cuerpo = JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+            temperature: 0.4,
+            responseMimeType: 'application/json',
+            responseSchema: esquemaRespuesta,
+        },
     });
 
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-        const err = new Error(data?.error?.message || `Gemini respondió ${resp.status}`);
-        err.status = resp.status === 429 ? 429 : 502;
+    // Si Google está saturado (503/500/429) o tarda demasiado, se reintenta y luego se usa un modelo de respaldo
+    // GEMINI_MODEL_RESPALDO admite varios modelos separados por coma, en orden de preferencia
+    const respaldos = (process.env.GEMINI_MODEL_RESPALDO || 'gemini-3.5-flash,gemini-flash-lite-latest')
+        .split(',').map((m) => m.trim()).filter((m) => m && m !== modelo);
+    // Cada modelo tiene su propia cuota en Google:
+    //  - 429 (cuota agotada) o tiempo agotado -> pasar al siguiente modelo SIN reintentar (reintentar gasta más cuota)
+    //  - 500/503 (saturado) -> un reintento corto del mismo modelo y luego el siguiente
+    const modelos = [modelo, ...respaldos];
+    const fallas = []; // 'cuota' | 'saturado' | 'tiempo'
+    let data = null;
+    let usado;
+    buscar: for (const m of modelos) {
+        for (let intento = 1; intento <= 2; intento++) {
+            usado = m;
+            let resp;
+            try {
+                resp = await fetch(`${API_URL}/${encodeURIComponent(m)}:generateContent`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                    body: cuerpo,
+                    signal: AbortSignal.timeout(120000),
+                });
+            } catch (e) {
+                console.warn(`Gemini ${m}: ${e.name === 'TimeoutError' ? 'tiempo agotado' : e.message}`);
+                fallas.push('tiempo');
+                continue buscar;
+            }
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                data = json;
+                break buscar;
+            }
+            console.warn(`Gemini ${m}: ${resp.status} ${json?.error?.message || ''}`.slice(0, 200));
+            if (resp.status === 429) {
+                fallas.push('cuota');
+                continue buscar;
+            }
+            if (resp.status === 500 || resp.status === 503) {
+                fallas.push('saturado');
+                if (intento === 1) await new Promise((ok) => setTimeout(ok, 2000));
+                continue;
+            }
+            // Cualquier otro error (llave inválida, modelo inexistente...) no se arregla reintentando
+            const err = new Error(json?.error?.message || `Gemini respondió ${resp.status}`);
+            err.status = 502;
+            throw err;
+        }
+    }
+
+    if (!data) {
+        const sinCuota = fallas.includes('cuota');
+        const err = new Error(
+            sinCuota
+                ? 'Se agotó la cuota gratuita de la API de Gemini (límite por minuto o por día) y los modelos de respaldo están saturados. ' +
+                  'Espera unos minutos, o activa la facturación de tu llave en Google AI Studio para tener límites más altos. ' +
+                  'Nota: la suscripción Gemini Pro de la app no aplica a la API.'
+                : fallas.every((f) => f === 'tiempo')
+                  ? 'Gemini tardó demasiado en responder. Intenta de nuevo.'
+                  : 'Gemini está saturado en este momento. Intenta de nuevo en unos minutos.'
+        );
+        err.status = sinCuota ? 429 : 503;
         throw err;
     }
 
@@ -159,7 +227,7 @@ ${JSON.stringify(resumen)}`;
     } catch {
         resultado = { resumen: textoRespuesta, hallazgos: [], recomendaciones: [] };
     }
-    return { ...resultado, modelo, generado: new Date().toISOString() };
+    return { ...resultado, modelo: usado, generado: new Date().toISOString() };
 }
 
 module.exports = { generarRecomendaciones, construirResumen };

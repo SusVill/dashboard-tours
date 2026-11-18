@@ -73,6 +73,18 @@ async function prepararEsquema({ limpiar = false, log = console.log } = {}) {
         }
     }
 
+    // Tablas creadas con la primera versión guardaban las fechas como DATE (sin hora):
+    // se pierde el horario de salida del tour. Se convierten a DATETIME.
+    const [tiposFecha] = await pool.query(
+        "SELECT COLUMN_NAME AS c, DATA_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reservaciones' AND COLUMN_NAME IN ('start_date', 'creation_date', 'cancellation_date')"
+    );
+    for (const { c, t } of tiposFecha) {
+        if (t.toLowerCase() === 'date') {
+            await pool.query(`ALTER TABLE reservaciones MODIFY \`${c}\` DATETIME NULL`);
+            log(`✔ Columna ${c} ahora guarda también la hora (vuelve a subir tu archivo para recuperar los horarios)`);
+        }
+    }
+
     if (limpiar) {
         await pool.query('DELETE FROM reservaciones');
         log('✔ Tabla reservaciones vaciada. Sube de nuevo tu CSV de Bókun desde el dashboard.');

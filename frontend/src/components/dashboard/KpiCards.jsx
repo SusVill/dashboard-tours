@@ -27,20 +27,20 @@ export default function KpiCards({ reservas = [], base = 'tour' }) {
         ];
 
   const estilos = {
-    verde: 'col-span-2 lg:col-span-1 bg-emerald-950/40 border-emerald-900/60',
+    verde: 'col-span-2 lg:col-span-1 bg-verde-950/40 border-verde-900/60',
     rojo: 'col-span-2 lg:col-span-1 bg-red-950/30 border-red-900/50',
   };
 
   return (
     <section className="grid grid-cols-2 lg:grid-cols-5 gap-4">
       {tarjetas.map(({ titulo, valor, detalle, icono: Icono, destacado, alerta, texto }) => (
-        <div key={titulo} className={`rounded-2xl border p-5 flex flex-col gap-3 min-w-0 ${estilos[destacado] || 'bg-slate-900/60 border-slate-800'}`}>
+        <div key={titulo} className={`rounded-2xl border p-5 flex flex-col gap-3 min-w-0 ${estilos[destacado] || 'bg-marino-900/60 border-marino-800'}`}>
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-400">{titulo}</p>
-            <Icono className={`h-4 w-4 shrink-0 ${destacado === 'verde' ? 'text-emerald-400' : destacado === 'rojo' ? 'text-red-400' : 'text-slate-500'}`} />
+            <p className="font-display text-[10px] font-semibold uppercase tracking-wider text-marino-300 leading-snug">{titulo}</p>
+            <Icono className={`h-4 w-4 shrink-0 ${destacado === 'verde' ? 'text-verde-400' : destacado === 'rojo' ? 'text-red-400' : 'text-marino-500'}`} />
           </div>
           <p className={`font-semibold tracking-tight tabular-nums truncate ${texto ? 'text-lg' : 'text-2xl'}`} title={String(valor)}>{valor}</p>
-          <p className={`text-xs ${alerta ? 'text-amber-300' : 'text-slate-500'}`}>{detalle}</p>
+          <p className={`text-xs ${alerta ? 'text-amber-300' : 'text-marino-500'}`}>{detalle}</p>
         </div>
       ))}
     </section>

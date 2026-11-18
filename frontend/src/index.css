@@ -1,13 +1,70 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/montserrat";
+@import "@fontsource-variable/unbounded";
 
 @custom-variant dark (&:is(.dark *));
 
+/* ============ Identidad Mismaloya Xtreme (Manual de Identidad de Marca) ============
+   Azul profundo #01313E (marino-900) · Verde #10B510 (verde-500) · Azul claro #D5ECEF (celeste-100 / marino-100)
+   Títulos: Joyride W05 STD. Es una fuente de licencia: si tienes los archivos, colócalos en
+   public/fonts/ (ver @font-face abajo). Mientras tanto se usa Unbounded, la alternativa libre más parecida.
+   Texto: Montserrat. */
+@theme {
+    --font-display: 'Joyride', 'Unbounded Variable', 'Montserrat Variable', sans-serif;
+
+    /* Escala de azules de la marca: fondos, bordes y textos del dashboard */
+    --color-marino-50: #eef7f8;
+    --color-marino-100: #d5ecef;
+    --color-marino-200: #b4d6db;
+    --color-marino-300: #8db9c0;
+    --color-marino-400: #6c9ca5;
+    --color-marino-500: #5f8f99;
+    --color-marino-600: #3d6a75;
+    --color-marino-700: #24505c;
+    --color-marino-800: #12404c;
+    --color-marino-900: #01313e;
+    --color-marino-950: #00222c;
+
+    /* Verde de la marca: ventas, acciones principales */
+    --color-verde-50: #edfceb;
+    --color-verde-100: #d3f8cf;
+    --color-verde-200: #a8f0a2;
+    --color-verde-300: #72e36a;
+    --color-verde-400: #3fcf37;
+    --color-verde-500: #10b510;
+    --color-verde-600: #0c960c;
+    --color-verde-700: #0e760f;
+    --color-verde-800: #115d12;
+    --color-verde-900: #114d13;
+    --color-verde-950: #032b05;
+
+    /* Celeste (derivado del azul claro de la marca): panel de IA y acentos secundarios */
+    --color-celeste-50: #f0fafb;
+    --color-celeste-100: #d5ecef;
+    --color-celeste-200: #b0e0e7;
+    --color-celeste-300: #7fccd9;
+    --color-celeste-400: #4fb4c6;
+    --color-celeste-500: #2c9aaf;
+    --color-celeste-600: #1f7e92;
+    --color-celeste-700: #1c6576;
+    --color-celeste-800: #1b5361;
+    --color-celeste-900: #1a4552;
+    --color-celeste-950: #0b2c36;
+}
+
+/* Joyride (opcional): copia el archivo de la fuente a public/fonts/JoyrideSTD.woff2 y quita el comentario.
+@font-face {
+    font-family: 'Joyride';
+    src: url('/fonts/JoyrideSTD.woff2') format('woff2');
+    font-display: swap;
+}
+*/
+
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-heading: var(--font-display);
+    --font-sans: 'Montserrat Variable', 'Montserrat', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -122,7 +179,7 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-slate-950 text-slate-100 antialiased;
+    @apply bg-marino-950 text-marino-100 antialiased;
     }
   html {
     @apply font-sans;

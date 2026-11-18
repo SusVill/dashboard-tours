@@ -72,13 +72,13 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-subir">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => estado !== 'subiendo' && onCerrar()} />
 
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl">
-        <div className="flex items-start justify-between p-5 border-b border-slate-800">
+      <div className="relative w-full max-w-lg bg-marino-900 border border-marino-800 rounded-2xl shadow-2xl">
+        <div className="flex items-start justify-between p-5 border-b border-marino-800">
           <div>
             <h2 id="titulo-subir" className="text-base font-semibold">Subir reporte de Bókun</h2>
-            <p className="text-xs text-slate-400 mt-1">CSV o Excel exportado desde Bókun → Reservaciones</p>
+            <p className="text-xs text-marino-400 mt-1">CSV o Excel exportado desde Bókun → Reservaciones</p>
           </div>
-          <button onClick={onCerrar} disabled={estado === 'subiendo'} aria-label="Cerrar" className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-40">
+          <button onClick={onCerrar} disabled={estado === 'subiendo'} aria-label="Cerrar" className="p-1.5 rounded-lg text-marino-400 hover:text-white hover:bg-marino-800 disabled:opacity-40">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -89,22 +89,22 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
               <div
                 {...getRootProps()}
                 className={`rounded-xl border-2 border-dashed p-8 text-center cursor-pointer transition-colors ${
-                  isDragActive ? 'border-emerald-500 bg-emerald-500/5' : 'border-slate-700 hover:border-slate-500 bg-slate-950/50'
+                  isDragActive ? 'border-verde-500 bg-verde-500/5' : 'border-marino-700 hover:border-marino-500 bg-marino-950/50'
                 } ${estado === 'subiendo' ? 'cursor-wait opacity-70' : ''}`}
               >
                 <input {...getInputProps()} />
                 {estado === 'subiendo' ? (
                   <>
-                    <LoaderCircle className="h-8 w-8 mx-auto text-emerald-400 animate-spin" />
-                    <p className="text-sm text-slate-300 mt-3">Procesando y guardando…</p>
+                    <LoaderCircle className="h-8 w-8 mx-auto text-verde-400 animate-spin" />
+                    <p className="text-sm text-marino-300 mt-3">Procesando y guardando…</p>
                   </>
                 ) : (
                   <>
-                    <Upload className="h-8 w-8 mx-auto text-slate-500" />
-                    <p className="text-sm text-slate-200 mt-3">
-                      {isDragActive ? 'Suelta el archivo aquí' : <>Arrastra tu archivo o <span className="text-emerald-400 underline underline-offset-2">búscalo</span></>}
+                    <Upload className="h-8 w-8 mx-auto text-marino-500" />
+                    <p className="text-sm text-marino-200 mt-3">
+                      {isDragActive ? 'Suelta el archivo aquí' : <>Arrastra tu archivo o <span className="text-verde-400 underline underline-offset-2">búscalo</span></>}
                     </p>
-                    <p className="text-xs text-slate-500 mt-1">.csv o .xlsx · máximo 15 MB</p>
+                    <p className="text-xs text-marino-500 mt-1">.csv o .xlsx · máximo 15 MB</p>
                   </>
                 )}
               </div>
@@ -129,10 +129,10 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
           {estado === 'exito' && resultado && (
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <CircleCheck className="h-8 w-8 text-emerald-400 shrink-0" />
+                <CircleCheck className="h-8 w-8 text-verde-400 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium">Datos actualizados</p>
-                  <p className="text-xs text-slate-400 truncate flex items-center gap-1">
+                  <p className="text-xs text-marino-400 truncate flex items-center gap-1">
                     <FileSpreadsheet className="h-3.5 w-3.5" /> {resultado.archivo}
                   </p>
                 </div>
@@ -144,12 +144,12 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
                 <Dato etiqueta="Filas sin ID" valor={resultado.sinId} aviso={resultado.sinId > 0} />
               </dl>
               {resultado.periodo?.desde && (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-marino-400">
                   Periodo del archivo: {formatoFecha(resultado.periodo.desde)} – {formatoFecha(resultado.periodo.hasta)}
                 </p>
               )}
               {Object.entries(resultado.convertidas || {}).map(([mon, c]) => (
-                <p key={mon} className="text-xs text-slate-400">
+                <p key={mon} className="text-xs text-marino-400">
                   {c.filas} reservas en {mon} convertidas a MXN (tipo de cambio {c.tipo}).
                 </p>
               ))}
@@ -165,16 +165,16 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 p-5 border-t border-slate-800">
+        <div className="flex items-center justify-between gap-3 p-5 border-t border-marino-800">
           {hayDatos && estado !== 'exito' ? (
             confirmarVaciar ? (
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-300">¿Borrar todos los datos?</span>
+                <span className="text-marino-300">¿Borrar todos los datos?</span>
                 <button onClick={vaciar} className="px-2.5 py-1.5 rounded-md bg-red-600 hover:bg-red-500 font-medium">Sí, borrar</button>
-                <button onClick={() => setConfirmarVaciar(false)} className="px-2.5 py-1.5 rounded-md hover:bg-slate-800">No</button>
+                <button onClick={() => setConfirmarVaciar(false)} className="px-2.5 py-1.5 rounded-md hover:bg-marino-800">No</button>
               </div>
             ) : (
-              <button onClick={() => setConfirmarVaciar(true)} disabled={estado === 'subiendo'} className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-300 disabled:opacity-40">
+              <button onClick={() => setConfirmarVaciar(true)} disabled={estado === 'subiendo'} className="inline-flex items-center gap-1.5 text-xs text-marino-400 hover:text-red-300 disabled:opacity-40">
                 <Trash2 className="h-3.5 w-3.5" /> Vaciar datos
               </button>
             )
@@ -182,7 +182,7 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
           <button
             onClick={onCerrar}
             disabled={estado === 'subiendo'}
-            className={`px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 ${estado === 'exito' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 ${estado === 'exito' ? 'bg-verde-500 hover:bg-verde-400 text-marino-950 font-semibold' : 'bg-marino-800 hover:bg-marino-700'}`}
           >
             {estado === 'exito' ? 'Ver dashboard' : 'Cancelar'}
           </button>
@@ -194,9 +194,9 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
 
 function Dato({ etiqueta, valor, aviso }) {
   return (
-    <div className="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">
-      <dt className="text-[11px] text-slate-500">{etiqueta}</dt>
-      <dd className={`font-semibold tabular-nums ${aviso ? 'text-amber-300' : 'text-slate-100'}`}>{Number(valor || 0).toLocaleString('es-MX')}</dd>
+    <div className="bg-marino-950/60 border border-marino-800 rounded-lg px-3 py-2">
+      <dt className="text-[11px] text-marino-500">{etiqueta}</dt>
+      <dd className={`font-semibold tabular-nums ${aviso ? 'text-amber-300' : 'text-marino-100'}`}>{Number(valor || 0).toLocaleString('es-MX')}</dd>
     </div>
   );
 }
