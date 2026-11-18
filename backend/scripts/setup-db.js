@@ -45,6 +45,12 @@ async function prepararEsquema({ limpiar = false, log = console.log } = {}) {
         currency: 'VARCHAR(10) NULL',
         channel_title: 'VARCHAR(255) NULL',
         affiliate_commission: 'DECIMAL(12,2) NOT NULL DEFAULT 0',
+        discount_amount: 'DECIMAL(12,2) NOT NULL DEFAULT 0',
+        precio_original: 'DECIMAL(12,2) NULL',
+        moneda_original: 'VARCHAR(10) NULL',
+        seller_title: 'VARCHAR(255) NULL',
+        creation_date: 'DATETIME NULL',
+        cancellation_date: 'DATETIME NULL',
         carga_id: 'INT NULL',
     };
     for (const [col, def] of Object.entries(esperadas)) {

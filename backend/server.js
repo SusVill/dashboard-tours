@@ -24,7 +24,8 @@ const upload = multer({
 
 const COLUMNAS = [
     'id', 'product_title', 'tour_normalizado', 'modalidad', 'estado_producto', 'start_date', 'status',
-    'total_participants', 'total_price_with_discount', 'currency', 'channel_title', 'affiliate_commission', 'carga_id',
+    'total_participants', 'total_price_with_discount', 'currency', 'channel_title', 'affiliate_commission',
+    'discount_amount', 'precio_original', 'moneda_original', 'seller_title', 'creation_date', 'cancellation_date', 'carga_id',
 ];
 
 // ============ Autenticación ============
@@ -77,7 +78,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         });
     }
 
-    const { reservas, sinId, fechasInvalidas, duplicadas } = normalizarReservas(filas);
+    const { reservas, sinId, fechasInvalidas, duplicadas, convertidas, sinTipoDeCambio } = normalizarReservas(filas);
     if (!reservas.length) return res.status(400).json({ error: 'Ninguna fila tiene ID de reservación.' });
 
     const fechas = reservas.map((r) => r.start_date).filter(Boolean).sort();
@@ -110,6 +111,8 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
             duplicadasEnArchivo: duplicadas,
             sinId,
             fechasInvalidas,
+            convertidas,
+            sinTipoDeCambio,
             periodo: { desde: fechas[0] || null, hasta: fechas.at(-1) || null },
         });
     } catch (error) {

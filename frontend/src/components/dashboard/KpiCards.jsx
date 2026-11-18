@@ -11,7 +11,8 @@ export default function KpiCards({ reservas = [] }) {
     {
       titulo: 'Ingresos netos',
       valor: f.dinero(k.ingresos),
-      detalle: mixta ? 'Atención: el archivo trae varias monedas' : `Sin canceladas · ${moneda}`,
+      detalle: mixta ? `${k.sinConvertir} reservas en otra moneda no se suman (falta tipo de cambio)` : 'Sin canceladas · MXN',
+      alerta: mixta,
       icono: DollarSign,
       destacado: true,
     },

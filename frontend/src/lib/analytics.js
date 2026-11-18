@@ -5,7 +5,10 @@ export const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'juni
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 export const esCancelada = (r) => /CANCEL/.test(String(r.status || '').toUpperCase());
-export const ingreso = (r) => (esCancelada(r) ? 0 : Number(r.total_price_with_discount || 0));
+// Solo se suman montos en MXN. Las reservas en otra moneda sin tipo de cambio (ver backend/.env) no se mezclan.
+export const enMxn = (r) => !r.currency || r.currency === 'MXN';
+export const montoMxn = (r) => (enMxn(r) ? Number(r.total_price_with_discount || 0) : 0);
+export const comisionMxn = (r) => (enMxn(r) ? Number(r.affiliate_commission || 0) : 0);
 
 // '2025-03' -> 'marzo 2025'
 export function nombreMes(ym) {
@@ -30,11 +33,10 @@ export function formatoFecha(s) {
   return f ? f.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 }
 
+// Los totales siempre son en MXN; `sinConvertir` cuenta reservas en otra moneda que no se sumaron
 export function monedaPrincipal(reservas) {
-  const cuenta = {};
-  reservas.forEach((r) => r.currency && (cuenta[r.currency] = (cuenta[r.currency] || 0) + 1));
-  const lista = Object.entries(cuenta).sort((a, b) => b[1] - a[1]);
-  return { moneda: lista[0]?.[0] || 'MXN', mixta: lista.length > 1 };
+  const sinConvertir = reservas.filter((r) => !enMxn(r)).length;
+  return { moneda: 'MXN', mixta: sinConvertir > 0, sinConvertir };
 }
 
 export function crearFormato(moneda = 'MXN') {
@@ -52,9 +54,9 @@ export function crearFormato(moneda = 'MXN') {
 
 export function calcularKpis(reservas) {
   const activas = reservas.filter((r) => !esCancelada(r));
-  const ingresos = activas.reduce((a, r) => a + Number(r.total_price_with_discount || 0), 0);
+  const ingresos = activas.reduce((a, r) => a + montoMxn(r), 0);
   const participantes = activas.reduce((a, r) => a + Number(r.total_participants || 0), 0);
-  const comisiones = activas.reduce((a, r) => a + Number(r.affiliate_commission || 0), 0);
+  const comisiones = activas.reduce((a, r) => a + comisionMxn(r), 0);
   const canceladas = reservas.length - activas.length;
   return {
     ingresos,
@@ -65,6 +67,7 @@ export function calcularKpis(reservas) {
     canceladas,
     tasaCancelacion: reservas.length ? (canceladas / reservas.length) * 100 : 0,
     comisiones,
+    sinConvertir: reservas.filter((r) => !enMxn(r)).length,
   };
 }
 
@@ -75,7 +78,7 @@ export function agruparPor(reservas, clave, { limite } = {}) {
     const k = clave(r) || 'Sin dato';
     const g = mapa.get(k) || { nombre: k, ingresos: 0, reservas: 0, participantes: 0 };
     if (!esCancelada(r)) {
-      g.ingresos += Number(r.total_price_with_discount || 0);
+      g.ingresos += montoMxn(r);
       g.reservas += 1;
       g.participantes += Number(r.total_participants || 0);
     }
@@ -100,7 +103,7 @@ export function serieTiempo(reservas, porDia) {
     const k = porDia ? r.start_date.slice(0, 10) : r.start_date.slice(0, 7);
     const g = mapa.get(k) || { clave: k, ingresos: 0, reservas: 0 };
     if (!esCancelada(r)) {
-      g.ingresos += Number(r.total_price_with_discount || 0);
+      g.ingresos += montoMxn(r);
       g.reservas += 1;
     }
     mapa.set(k, g);
@@ -135,7 +138,7 @@ export function porDiaSemana(reservas) {
     const f = aFecha(r.start_date);
     if (!f || esCancelada(r)) continue;
     const i = (f.getDay() + 6) % 7; // lunes = 0
-    base[i].ingresos += Number(r.total_price_with_discount || 0);
+    base[i].ingresos += montoMxn(r);
     base[i].reservas += 1;
   }
   return base;

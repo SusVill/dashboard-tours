@@ -4,6 +4,8 @@
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const esCancelada = (s) => /CANCEL/.test(String(s || '').toUpperCase());
+// Solo se suman montos en MXN (las reservas en otra moneda sin tipo de cambio se excluyen de ingresos)
+const montoMxn = (r, campo) => (!r.currency || r.currency === 'MXN' ? Number(r[campo] || 0) : 0);
 const redondear = (n) => Math.round(n * 100) / 100;
 
 function agrupar(reservas, clave) {
@@ -16,7 +18,7 @@ function agrupar(reservas, clave) {
         } else {
             g.reservas++;
             g.participantes += Number(r.total_participants || 0);
-            g.ingresos += Number(r.total_price_with_discount || 0);
+            g.ingresos += montoMxn(r, 'total_price_with_discount');
         }
         mapa.set(k, g);
     }
@@ -32,20 +34,20 @@ function agrupar(reservas, clave) {
 
 function construirResumen(reservas) {
     const activas = reservas.filter((r) => !esCancelada(r.status));
-    const ingresos = activas.reduce((a, r) => a + Number(r.total_price_with_discount || 0), 0);
+    const ingresos = activas.reduce((a, r) => a + montoMxn(r, 'total_price_with_discount'), 0);
     const fechas = reservas.map((r) => r.start_date).filter(Boolean).sort();
-    const monedas = [...new Set(reservas.map((r) => r.currency).filter(Boolean))];
 
     return {
         periodo: { desde: fechas[0]?.slice(0, 10) || null, hasta: fechas.at(-1)?.slice(0, 10) || null },
-        moneda: monedas.join(', ') || 'desconocida',
+        moneda: 'MXN',
+        reservas_en_otra_moneda_no_sumadas: reservas.filter((r) => r.currency && r.currency !== 'MXN').length,
         totales: {
             reservas_activas: activas.length,
             canceladas: reservas.length - activas.length,
             participantes: activas.reduce((a, r) => a + Number(r.total_participants || 0), 0),
             ingresos: redondear(ingresos),
             ticket_promedio: activas.length ? redondear(ingresos / activas.length) : 0,
-            comisiones_afiliados: redondear(activas.reduce((a, r) => a + Number(r.affiliate_commission || 0), 0)),
+            comisiones_afiliados: redondear(activas.reduce((a, r) => a + montoMxn(r, 'affiliate_commission'), 0)),
         },
         por_tour: agrupar(reservas, (r) => r.tour_normalizado),
         por_modalidad: agrupar(reservas, (r) => r.modalidad),

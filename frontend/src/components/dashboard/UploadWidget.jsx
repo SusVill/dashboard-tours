@@ -148,6 +148,16 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
                   Periodo del archivo: {formatoFecha(resultado.periodo.desde)} – {formatoFecha(resultado.periodo.hasta)}
                 </p>
               )}
+              {Object.entries(resultado.convertidas || {}).map(([mon, c]) => (
+                <p key={mon} className="text-xs text-slate-400">
+                  {c.filas} reservas en {mon} convertidas a MXN (tipo de cambio {c.tipo}).
+                </p>
+              ))}
+              {Object.entries(resultado.sinTipoDeCambio || {}).map(([mon, n]) => (
+                <p key={mon} className="text-xs text-amber-300">
+                  {n} reservas en {mon} no se suman a los ingresos: define TIPO_CAMBIO_{mon} en backend/.env y vuelve a subir el archivo.
+                </p>
+              ))}
               {resultado.fechasInvalidas > 0 && (
                 <p className="text-xs text-amber-300">{resultado.fechasInvalidas} filas no tienen una fecha válida y no aparecerán en las gráficas por fecha.</p>
               )}

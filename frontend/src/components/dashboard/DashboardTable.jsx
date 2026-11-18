@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { crearFormato, formatoFecha, monedaPrincipal } from '@/lib/analytics';
+import { crearFormato, formatoFecha } from '@/lib/analytics';
 
 const POR_PAGINA = 15;
 
@@ -26,7 +26,7 @@ export default function DashboardTable({ reservas = [] }) {
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState({ clave: 'start_date', dir: 'desc' });
   const [pagina, setPagina] = useState(1);
-  const f = crearFormato(monedaPrincipal(reservas).moneda);
+  const f = crearFormato('MXN');
 
   useEffect(() => setPagina(1), [busqueda, reservas]);
 
@@ -105,8 +105,14 @@ export default function DashboardTable({ reservas = [] }) {
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-300">{r.total_participants}</td>
                     <td className="px-4 py-3 text-right tabular-nums font-medium text-slate-100 whitespace-nowrap">
-                      {f.dineroExacto(Number(r.total_price_with_discount || 0))}
-                      {r.currency && r.currency !== monedaPrincipal(reservas).moneda && <span className="text-xs text-slate-500"> {r.currency}</span>}
+                      {r.currency && r.currency !== 'MXN'
+                        ? `${Number(r.total_price_with_discount || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} ${r.currency}`
+                        : f.dineroExacto(Number(r.total_price_with_discount || 0))}
+                      {r.moneda_original && r.moneda_original !== 'MXN' && r.currency === 'MXN' && (
+                        <span className="block text-[11px] font-normal text-slate-500">
+                          {Number(r.precio_original || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} {r.moneda_original}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

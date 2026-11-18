@@ -15,6 +15,12 @@ const catalogoTours = {
     "Whale Watching & Los Arcos Adventure": { norm: "Whale Watching & Los Arcos", mod: "No grupal", est: "Temporada" },
     "Los Arcos Adventure: Snorkeling, Sightseeing & Beach Hopping Bliss": { norm: "Los Arcos y Las Ánimas", mod: "No grupal", est: "Histórico" },
     "Yelapa Adventure, Los Arcos, Snorkeling and Village Discovery!": { norm: "Yelapa Adventure", mod: "No grupal", est: "Activo/histórico" },
+    // Agregados con el reporte de noviembre 2026 (revisar modalidad de los marcados "Por confirmar")
+    "(Group Tour) Snorkeling at Los Arcos 5 Islands Hidden Beach and Cliff Jumping": { norm: "Los Arcos Snorkeling", mod: "Grupal", est: "Activo" },
+    "Los Arcos Snorkeling & 5 Island Adventure": { norm: "Los Arcos Snorkeling", mod: "Por confirmar", est: "Activo" },
+    "33 ft Super Panga, Build Your Adventure — Hourly Rental (Minimum 3 Hours)": { norm: "Rent the Boat", mod: "Renta por hora", est: "Activo" },
+    "(Private) Yelapa Adventure, Snorkeling, Waterfall and Village Discovery": { norm: "Yelapa Adventure", mod: "Privado", est: "Activo" },
+    "Ziplining at El Edén – Jungle Adventure in Mismaloya": { norm: "Ziplining El Edén", mod: "Por confirmar", est: "Activo" },
 };
 
 // Compara títulos ignorando mayúsculas, espacios extra y tipos de guion/comillas
@@ -36,6 +42,7 @@ const reglasPalabraClave = [
     { re: /quimixto/, norm: 'Ocean & Jungle – Quimixto' },
     { re: /whale/, norm: 'Whale Watching & Los Arcos' },
     { re: /yelapa/, norm: 'Yelapa Adventure' },
+    { re: /zipline|ziplining|tirolesa/, norm: 'Ziplining El Edén' },
     { re: /animas|ánimas|beach hopping/, norm: 'Los Arcos y Las Ánimas' },
     { re: /snorkel/, norm: 'Los Arcos Snorkeling' },
 ];
@@ -133,8 +140,9 @@ const texto = (v, max = 255) => (v === null || v === undefined ? null : String(v
 // ---------- Lectura del archivo ----------
 function leerArchivo(buffer, nombreArchivo = '') {
     const esCsv = /\.csv$/i.test(nombreArchivo);
-    // En CSV leemos todo como texto (raw) para interpretar nosotros las fechas día/mes
-    const workbook = xlsx.read(buffer, esCsv ? { type: 'buffer', raw: true, codepage: 65001 } : { type: 'buffer', cellDates: true });
+    // CSV: todo como texto para interpretar nosotros las fechas día/mes.
+    // XLSX: las fechas llegan como número de serie de Excel y se convierten sin corrimiento de zona horaria.
+    const workbook = xlsx.read(buffer, esCsv ? { type: 'buffer', raw: true, codepage: 65001 } : { type: 'buffer' });
     const hoja = workbook.Sheets[workbook.SheetNames[0]];
     const filasCrudas = xlsx.utils.sheet_to_json(hoja, { defval: null, raw: true });
 
@@ -145,12 +153,34 @@ function leerArchivo(buffer, nombreArchivo = '') {
     });
 }
 
+// Une la fecha de salida con la hora (Bókun trae START_TIME en otra columna, ej. "18:00")
+function unirFechaHora(fecha, hora) {
+    if (!fecha) return null;
+    const m = String(hora ?? '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*([AaPp])\.?[Mm]\.?)?/);
+    if (!m || !fecha.endsWith('00:00:00')) return fecha;
+    let hh = Number(m[1]);
+    if (m[3]?.toLowerCase() === 'p' && hh < 12) hh += 12;
+    if (m[3]?.toLowerCase() === 'a' && hh === 12) hh = 0;
+    return `${fecha.slice(0, 10)} ${pad(hh)}:${m[2]}:00`;
+}
+
+// Tipos de cambio a MXN desde .env (TIPO_CAMBIO_USD, TIPO_CAMBIO_CAD, TIPO_CAMBIO_EUR...)
+function tipoDeCambio(moneda) {
+    if (!moneda || moneda === 'MXN') return 1;
+    const v = parseFloat(process.env[`TIPO_CAMBIO_${moneda}`]);
+    return isFinite(v) && v > 0 ? v : null;
+}
+
+const r2 = (n) => Math.round(n * 100) / 100;
+
 // Convierte las filas del archivo en registros listos para la BD, sin duplicados.
 function normalizarReservas(filas) {
     const porId = new Map();
     let sinId = 0;
     let fechasInvalidas = 0;
     let duplicadas = 0;
+    const convertidas = {}; // { USD: { filas, tipo } }
+    const sinTipoDeCambio = {}; // { USD: filas }
 
     for (const row of filas) {
         const id = texto(row.ID ?? row.BOOKING_ID ?? row.CONFIRMATION_CODE, 100);
@@ -158,8 +188,19 @@ function normalizarReservas(filas) {
 
         const productTitle = texto(row.PRODUCT_TITLE ?? row.PRODUCT, 500) || 'Desconocido';
         const mapping = clasificarTour(productTitle);
-        const startDate = parsearFecha(row.START_DATE ?? row.DATE);
+        const startDate = unirFechaHora(parsearFecha(row.START_DATE ?? row.DATE), row.START_TIME);
         if (!startDate) fechasInvalidas++;
+
+        const monedaOriginal = texto(row.CURRENCY, 10)?.toUpperCase() || 'MXN';
+        const precioOriginal = parsearNumero(row.TOTAL_PRICE_WITH_DISCOUNT ?? row.TOTAL_PRICE);
+        const comisionOriginal = parsearNumero(row.AFFILIATE_COMMISSION);
+        const descuentoOriginal = parsearNumero(row.DISCOUNT_AMOUNT);
+        const tc = tipoDeCambio(monedaOriginal);
+        if (monedaOriginal !== 'MXN') {
+            if (tc) convertidas[monedaOriginal] = { filas: (convertidas[monedaOriginal]?.filas || 0) + 1, tipo: tc };
+            else sinTipoDeCambio[monedaOriginal] = (sinTipoDeCambio[monedaOriginal] || 0) + 1;
+        }
+        const aMxn = (n) => (tc ? r2(n * tc) : n);
 
         if (porId.has(id)) duplicadas++;
         // Si el ID se repite dentro del mismo archivo, se queda la última fila
@@ -172,14 +213,21 @@ function normalizarReservas(filas) {
             start_date: startDate,
             status: texto(row.STATUS, 50)?.toUpperCase() || null,
             total_participants: Math.round(parsearNumero(row.TOTAL_PARTICIPANTS)),
-            total_price_with_discount: parsearNumero(row.TOTAL_PRICE_WITH_DISCOUNT ?? row.TOTAL_PRICE),
-            currency: texto(row.CURRENCY, 10)?.toUpperCase() || null,
+            // Montos en MXN (si hay tipo de cambio); el monto original se guarda aparte
+            total_price_with_discount: aMxn(precioOriginal),
+            currency: tc ? 'MXN' : monedaOriginal,
             channel_title: texto(row.CHANNEL_TITLE ?? row.CHANNEL, 255),
-            affiliate_commission: parsearNumero(row.AFFILIATE_COMMISSION),
+            affiliate_commission: aMxn(comisionOriginal),
+            discount_amount: aMxn(descuentoOriginal),
+            precio_original: precioOriginal,
+            moneda_original: monedaOriginal,
+            seller_title: texto(row.SELLER_TITLE, 255),
+            creation_date: parsearFecha(row.CREATION_DATE),
+            cancellation_date: parsearFecha(row.CANCELLATION_DATE),
         });
     }
 
-    return { reservas: [...porId.values()], sinId, fechasInvalidas, duplicadas };
+    return { reservas: [...porId.values()], sinId, fechasInvalidas, duplicadas, convertidas, sinTipoDeCambio };
 }
 
-module.exports = { leerArchivo, normalizarReservas, parsearFecha, parsearNumero, clasificarTour, normalizarEncabezado };
+module.exports = { leerArchivo, normalizarReservas, unirFechaHora, parsearFecha, parsearNumero, clasificarTour, normalizarEncabezado };
