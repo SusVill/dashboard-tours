@@ -1,73 +1,154 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import Login from './components/auth/login';
-import UploadWidget from './components/dashboard/UploadWidget';
+import Header from './components/layout/Header';
+import FiltersBar from './components/dashboard/FiltersBar';
 import KpiCards from './components/dashboard/KpiCards';
 import AnalyticsCharts from './components/dashboard/AnalyticsCharts';
-import PeriodBanner from './components/dashboard/PeriodBanner';
+import AiInsights from './components/dashboard/AiInsights';
 import DashboardTable from './components/dashboard/DashboardTable';
+import UploadWidget from './components/dashboard/UploadWidget';
+import EmptyState from './components/dashboard/EmptyState';
+import { api, getToken, setToken, setUnauthorizedHandler } from './lib/api';
+import { esCancelada } from './lib/analytics';
+
+const FILTROS_INICIALES = { mes: 'todos', tour: 'todos', canal: 'todos', estado: 'todos' };
 
 function App() {
-  const [isAutenticated, setIsAutenticated] = useState(false);
-  const [reservas, setReservas] = useState([]);
-  const [mesSeleccionado, setMesSeleccionado] = useState('');
+  const [usuario, setUsuario] = useState(null);
+  const [verificando, setVerificando] = useState(Boolean(getToken()));
+  const [geminiActivo, setGeminiActivo] = useState(false);
 
-  const cargarReservas = () => {
-    fetch('http://localhost:3001/api/reservas')
-      .then(res => res.json())
-      .then(data => {
-        setReservas(data);
-        // Si hay datos, seleccionamos por defecto el mes más reciente disponible
-        if (data.length > 0 && !mesSeleccionado) {
-          const fechas = data.map(item => item.start_date ? item.start_date.slice(0, 7) : '').filter(Boolean);
-          if (fechas.length > 0) {
-            setMesSeleccionado(fechas[0]); // Formato 'YYYY-MM'
-          }
-        }
+  const [reservas, setReservas] = useState([]);
+  const [ultimaCarga, setUltimaCarga] = useState(null);
+  const [cargandoDatos, setCargandoDatos] = useState(false);
+  const [errorDatos, setErrorDatos] = useState('');
+  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
+  const [subirAbierto, setSubirAbierto] = useState(false);
+
+  const cerrarSesion = useCallback(() => {
+    setToken(null);
+    setUsuario(null);
+    setReservas([]);
+    setUltimaCarga(null);
+    setFiltros(FILTROS_INICIALES);
+  }, []);
+
+  // Si el token expira, el cliente de API nos regresa al login
+  useEffect(() => setUnauthorizedHandler(cerrarSesion), [cerrarSesion]);
+
+  // ¿Hay una sesión guardada en esta pestaña?
+  useEffect(() => {
+    if (!getToken()) return;
+    api('/api/auth/me')
+      .then((d) => {
+        setUsuario(d.usuario);
+        setGeminiActivo(d.gemini);
       })
-      .catch(err => console.error("Error al cargar reservas:", err));
-  };
+      .catch(() => setToken(null))
+      .finally(() => setVerificando(false));
+  }, []);
+
+  const cargarDatos = useCallback(async () => {
+    setCargandoDatos(true);
+    setErrorDatos('');
+    try {
+      const [datos, carga] = await Promise.all([api('/api/reservas'), api('/api/cargas/ultima')]);
+      setReservas(datos);
+      setUltimaCarga(carga);
+    } catch (e) {
+      setErrorDatos(e.message);
+    } finally {
+      setCargandoDatos(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (isAutenticated) {
-      cargarReservas();
-    }
-  }, [isAutenticated]);
+    if (usuario) cargarDatos();
+  }, [usuario, cargarDatos]);
 
-  // Filtrar las reservas según el mes seleccionado (YYYY-MM)
-  const reservasFiltradas = reservas.filter(item => {
-    if (!mesSeleccionado || !item.start_date) return true;
-    return item.start_date.startsWith(mesSeleccionado);
-  });
+  const alSubir = async () => {
+    setFiltros(FILTROS_INICIALES); // el archivo nuevo puede traer otros meses/tours
+    await cargarDatos();
+  };
 
-  if (!isAutenticated) {
-    return <Login onLoginSuccess={() => setIsAutenticated(true)} />;
+  const filtradas = useMemo(
+    () =>
+      reservas.filter((r) => {
+        if (filtros.mes !== 'todos' && !r.start_date?.startsWith(filtros.mes)) return false;
+        if (filtros.tour !== 'todos' && r.tour_normalizado !== filtros.tour) return false;
+        if (filtros.canal !== 'todos' && r.channel_title !== filtros.canal) return false;
+        if (filtros.estado === 'activas' && esCancelada(r)) return false;
+        if (filtros.estado === 'canceladas' && !esCancelada(r)) return false;
+        return true;
+      }),
+    [reservas, filtros]
+  );
+
+  if (verificando) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+        <LoaderCircle className="h-6 w-6 animate-spin" />
+      </div>
+    );
   }
 
-  return (
-    <div className="bg-slate-950 text-white min-h-screen p-8">
-      <header className="max-w-4xl mx-auto flex justify-between items-center mb-8 pb-4 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Mismaloya Xtreme</h1>
-          <p className="text-xs text-slate-400">Dashboard Analítico Gerencial</p>
-        </div>
-        <button 
-          onClick={() => setIsAutenticated(false)}
-          className="px-4 py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-xl text-xs transition-all">
-          Cerrar Sesión
-        </button>
-      </header>
+  if (!usuario) {
+    return (
+      <Login
+        onLoginSuccess={async (u) => {
+          setUsuario(u);
+          try {
+            const d = await api('/api/auth/me');
+            setGeminiActivo(d.gemini);
+          } catch { /* sin efecto */ }
+        }}
+      />
+    );
+  }
 
-      <main className="max-w-4xl mx-auto space-y-6">
-        <PeriodBanner 
-          reservas={reservas} 
-          mesSeleccionado={mesSeleccionado} 
-          setMesSeleccionado={setMesSeleccionado} 
-        />
-        <KpiCards reservas={reservasFiltradas} />
-        <AnalyticsCharts reservas={reservasFiltradas} />
-        <UploadWidget onUploadSuccess={cargarReservas} />
-        <DashboardTable reservas={reservasFiltradas} />
+  const hayDatos = reservas.length > 0;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <Header usuario={usuario} ultimaCarga={hayDatos ? ultimaCarga : null} onSubir={() => setSubirAbierto(true)} onLogout={cerrarSesion} />
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {errorDatos && (
+          <div role="alert" className="text-sm text-red-300 bg-red-950/40 border border-red-900/60 rounded-xl px-4 py-3 flex justify-between items-center gap-4">
+            <span>{errorDatos}</span>
+            <button onClick={cargarDatos} className="text-xs font-medium underline underline-offset-2">Reintentar</button>
+          </div>
+        )}
+
+        {cargandoDatos && !hayDatos ? (
+          <Esqueleto />
+        ) : !hayDatos ? (
+          <EmptyState onSubir={() => setSubirAbierto(true)} />
+        ) : (
+          <>
+            <FiltersBar reservas={reservas} filtros={filtros} setFiltros={setFiltros} total={filtradas.length} onReset={() => setFiltros(FILTROS_INICIALES)} />
+            <KpiCards reservas={filtradas} />
+            <AnalyticsCharts reservas={filtradas} porDia={filtros.mes !== 'todos'} />
+            <AiInsights activo={geminiActivo} filtros={filtros} hayDatos={filtradas.length > 0} />
+            <DashboardTable reservas={filtradas} />
+          </>
+        )}
       </main>
+
+      <UploadWidget abierto={subirAbierto} onCerrar={() => setSubirAbierto(false)} onUploadSuccess={alSubir} hayDatos={hayDatos} />
+    </div>
+  );
+}
+
+function Esqueleto() {
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-16 rounded-2xl bg-slate-900" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-900" />)}
+      </div>
+      <div className="h-80 rounded-2xl bg-slate-900" />
     </div>
   );
 }

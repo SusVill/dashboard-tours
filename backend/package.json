@@ -1,10 +1,12 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "setup-db": "node scripts/setup-db.js",
+    "crear-usuario": "node scripts/crear-usuario.js"
   },
   "keywords": [],
   "author": "",
@@ -20,5 +22,8 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {},
-  "description": ""
+  "description": "API del Dashboard Analítico de Mismaloya Xtreme",
+  "engines": {
+    "node": ">=18.17"
+  }
 }

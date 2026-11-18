@@ -1,42 +1,49 @@
 import React from 'react';
+import { Ban, DollarSign, Handshake, Ticket, Users } from 'lucide-react';
+import { calcularKpis, crearFormato, monedaPrincipal } from '@/lib/analytics';
 
 export default function KpiCards({ reservas = [] }) {
-    const totalIngresos = reservas.reduce((acc, item) => acc + Number(item.total_price_with_discount || 0), 0);
-    const totalVolumen = reservas.length;
-    const totalComisiones = reservas.reduce((acc, item) => acc + Number(item.affiliate_commission || 0), 0);
+  const k = calcularKpis(reservas);
+  const { moneda, mixta } = monedaPrincipal(reservas);
+  const f = crearFormato(moneda);
 
-    const kpis = [
-        { 
-            title: "Ingresos Netos Totales", 
-            value: `$${totalIngresos.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`, 
-            change: "Calculado desde BD", 
-            positive: true 
-        },
-        { 
-            title: "Volumen de Reservas", 
-            value: totalVolumen.toString(), 
-            change: "Total de registros cargados", 
-            positive: true 
-        },
-        { 
-            title: "Comisiones Afiliados", 
-            value: `$${totalComisiones.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`, 
-            change: "Acumulado total", 
-            positive: true 
-        },
-    ];
+  const tarjetas = [
+    {
+      titulo: 'Ingresos netos',
+      valor: f.dinero(k.ingresos),
+      detalle: mixta ? 'Atención: el archivo trae varias monedas' : `Sin canceladas · ${moneda}`,
+      icono: DollarSign,
+      destacado: true,
+    },
+    { titulo: 'Reservaciones', valor: f.numero(k.reservas), detalle: `Ticket promedio ${f.dinero(k.ticket)}`, icono: Ticket },
+    { titulo: 'Participantes', valor: f.numero(k.participantes), detalle: `${f.dinero(k.porPersona)} por persona`, icono: Users },
+    {
+      titulo: 'Cancelaciones',
+      valor: f.pct(k.tasaCancelacion),
+      detalle: `${f.numero(k.canceladas)} reservaciones canceladas`,
+      icono: Ban,
+      alerta: k.tasaCancelacion >= 15,
+    },
+    { titulo: 'Comisiones afiliados', valor: f.dinero(k.comisiones), detalle: k.ingresos ? `${f.pct((k.comisiones / k.ingresos) * 100)} de los ingresos` : '—', icono: Handshake },
+  ];
 
-    return (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-4xl mx-auto">
-            {kpis.map((kpi, index) => (
-                <div key={index} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-2">
-                    <p className="text-xs font-medium uppercase tracking-wider text-slate-400">{kpi.title}</p>
-                    <h3 className="text-2xl font-bold text-white">{kpi.value}</h3>
-                    <p className={`text-xs font-medium ${kpi.positive ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {kpi.change}
-                    </p>
-                </div>
-            ))}
+  return (
+    <section className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      {tarjetas.map(({ titulo, valor, detalle, icono: Icono, destacado, alerta }) => (
+        <div
+          key={titulo}
+          className={`rounded-2xl border p-5 flex flex-col gap-3 ${
+            destacado ? 'col-span-2 lg:col-span-1 bg-emerald-950/40 border-emerald-900/60' : 'bg-slate-900/60 border-slate-800'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-400">{titulo}</p>
+            <Icono className={`h-4 w-4 ${destacado ? 'text-emerald-400' : 'text-slate-500'}`} />
+          </div>
+          <p className="text-2xl font-semibold tracking-tight tabular-nums">{valor}</p>
+          <p className={`text-xs ${alerta ? 'text-amber-300' : 'text-slate-500'}`}>{detalle}</p>
         </div>
-    );
+      ))}
+    </section>
+  );
 }

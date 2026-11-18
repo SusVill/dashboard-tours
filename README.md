@@ -1,0 +1,65 @@
+# Mismaloya Xtreme · Dashboard Analítico
+
+Dashboard de análisis de ventas para Mismaloya Xtreme. Lee el reporte de reservaciones exportado de **Bókun** (CSV o Excel), lo guarda en MySQL (Hostinger), lo muestra en gráficas y genera recomendaciones con **Gemini**.
+
+```
+frontend/   React + Vite + Tailwind + Recharts
+backend/    Node + Express + MySQL (mysql2)
+```
+
+## Puesta en marcha (desarrollo)
+
+### 1. Backend
+
+```bash
+cd backend
+npm install
+cp .env.example .env      # y llena tus valores (BD, JWT_SECRET, GEMINI_API_KEY)
+npm run setup-db          # crea/ajusta las tablas
+npm run crear-usuario     # crea el usuario con el que vas a entrar
+npm run dev               # http://localhost:3001
+```
+
+> Hostinger: en **Bases de datos → MySQL remoto** agrega tu IP (o `%`) para poder conectarte desde tu computadora.
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev               # http://localhost:5173
+```
+
+Vite redirige `/api` al backend automáticamente (`vite.config.js`).
+
+## Cómo funciona la carga del CSV
+
+- Cada archivo que subes **reemplaza** los datos anteriores (dentro de una transacción: si algo falla, no se pierde nada). El dashboard muestra únicamente lo que venía en el último archivo.
+- Si el archivo trae el mismo `ID` repetido, se guarda solo una vez.
+- Cada carga queda registrada en la tabla `cargas` (archivo, usuario, filas, duplicadas, periodo).
+- Si tenías duplicados viejos: `npm run setup-db -- --limpiar` vacía `reservaciones` para empezar de cero.
+
+## Login
+
+- Usuarios en la tabla `usuarios` con contraseña cifrada (scrypt). Se crean con `npm run crear-usuario` (si el usuario ya existe, le cambia la contraseña).
+- La sesión es un token firmado con `JWT_SECRET` que dura `SESSION_HOURS` horas y se guarda solo en la pestaña (`sessionStorage`).
+- Tras 5 intentos fallidos desde la misma IP se bloquea el login 15 minutos.
+
+## Gemini
+
+- La llave (`GEMINI_API_KEY`) vive solo en `backend/.env`; el navegador nunca la ve.
+- A Gemini se le envían únicamente **totales agregados** (por tour, canal, mes, día de la semana), nunca nombres ni correos de clientes.
+- El modelo se cambia con `GEMINI_MODEL` (por defecto `gemini-2.5-flash`).
+
+## Variables de entorno (`backend/.env`)
+
+| Variable | Para qué |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión a MySQL en Hostinger |
+| `PORT` | Puerto del backend (3001) |
+| `FRONTEND_URL` | Origen permitido por CORS |
+| `JWT_SECRET` | Firma de las sesiones (mín. 32 caracteres aleatorios) |
+| `SESSION_HOURS` | Duración de la sesión |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Recomendaciones con IA |
+
+**Nunca subas `backend/.env` a GitHub.**

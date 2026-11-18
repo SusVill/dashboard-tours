@@ -9,4 +9,10 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  server: {
+    // Las llamadas a /api se mandan al backend: no hay que escribir localhost:3001 en el código
+    proxy: {
+      '/api': 'http://localhost:3001',
+    },
+  },
 })
