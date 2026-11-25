@@ -72,6 +72,38 @@ export function crearFormato(moneda = 'MXN') {
   };
 }
 
+// Aplica los filtros de la barra (base de fechas, mes, tour, canal y estado)
+export function aplicarFiltros(reservas, filtros) {
+  const campo = campoFecha(filtros.base);
+  return reservas.filter((r) => {
+    // En "fecha de cancelación" solo cuentan las canceladas
+    if (filtros.base === 'cancelacion' && !esCancelada(r)) return false;
+    if (filtros.mes !== 'todos' && !r[campo]?.startsWith(filtros.mes)) return false;
+    if (filtros.tour !== 'todos' && r.tour_normalizado !== filtros.tour) return false;
+    if (filtros.canal !== 'todos' && r.channel_title !== filtros.canal) return false;
+    if (filtros.base !== 'cancelacion') {
+      if (filtros.estado === 'activas' && esCancelada(r)) return false;
+      if (filtros.estado === 'canceladas' && !esCancelada(r)) return false;
+    }
+    return true;
+  });
+}
+
+// Variación de un indicador contra la carga de comparación.
+// tipo 'pct' -> cambio relativo en %; 'puntos' -> diferencia en puntos porcentuales; 'dias' -> diferencia en días
+export function variacion(actual, anterior, tipo = 'pct') {
+  if (actual === null || actual === undefined || anterior === null || anterior === undefined) return null;
+  if (tipo === 'pct') {
+    if (!anterior) return actual ? { valor: null, texto: 'nuevo' } : { valor: 0, texto: '0 %' };
+    const v = ((actual - anterior) / Math.abs(anterior)) * 100;
+    return { valor: v, texto: `${v > 0 ? '+' : ''}${v.toLocaleString('es-MX', { maximumFractionDigits: 1 })} %` };
+  }
+  const v = actual - anterior;
+  const n = tipo === 'dias' ? Math.round(v) : Math.round(v * 10) / 10;
+  const unidad = tipo === 'dias' ? (Math.abs(n) === 1 ? ' día' : ' días') : ' pts';
+  return { valor: n, texto: `${n > 0 ? '+' : ''}${n.toLocaleString('es-MX')}${unidad}` };
+}
+
 export function calcularKpis(reservas, base = 'tour') {
   const activas = reservas.filter((r) => !esCancelada(r));
   const canceladasLista = reservas.filter(esCancelada);

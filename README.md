@@ -34,10 +34,12 @@ Vite redirige `/api` al backend automáticamente (`vite.config.js`).
 
 ## Cómo funciona la carga del CSV
 
-- Cada archivo que subes **reemplaza** los datos anteriores (dentro de una transacción: si algo falla, no se pierde nada). El dashboard muestra únicamente lo que venía en el último archivo.
-- Si el archivo trae el mismo `ID` repetido, se guarda solo una vez.
+- Cada archivo que subes se guarda como una **carga nueva del historial** (dentro de una transacción: si algo falla, no se pierde nada). Las cargas anteriores no se borran.
+- El dashboard muestra una carga a la vez: al subir un archivo se ve solo ese. Con el botón **Historial** se elige otra carga o se elimina una que ya no sirva.
+- **Comparar con** (barra de filtros) calcula los indicadores de otra carga con los mismos filtros y muestra la variación en cada tarjeta.
+- Si el archivo trae el mismo `ID` repetido, se guarda solo una vez. La llave de `reservaciones` es `(carga_id, id)`.
 - Cada carga queda registrada en la tabla `cargas` (archivo, usuario, filas, duplicadas, periodo).
-- Si tenías duplicados viejos: `npm run setup-db -- --limpiar` vacía `reservaciones` para empezar de cero.
+- `npm run setup-db -- --limpiar` vacía `reservaciones` (todo el historial) para empezar de cero.
 
 ## Login
 

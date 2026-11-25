@@ -26,9 +26,10 @@ CREATE TABLE IF NOT EXISTS cargas (
     creado          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Reservaciones: SIEMPRE contiene solo lo que venía en el último archivo subido
+-- Reservaciones de cada archivo subido. Cada carga guarda su propia copia
+-- (historial): una reserva se identifica por (carga_id, id).
 CREATE TABLE IF NOT EXISTS reservaciones (
-    id                          VARCHAR(100)  NOT NULL PRIMARY KEY,
+    id                          VARCHAR(100)  NOT NULL,
     product_title               VARCHAR(500)  NULL,
     tour_normalizado            VARCHAR(120)  NULL,
     modalidad                   VARCHAR(60)   NULL,
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS reservaciones (
     seller_title                VARCHAR(255)  NULL,
     creation_date               DATETIME      NULL,
     cancellation_date           DATETIME      NULL,
-    carga_id                    INT           NULL,
+    carga_id                    INT           NOT NULL,
+    PRIMARY KEY (carga_id, id),
     INDEX idx_start_date (start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

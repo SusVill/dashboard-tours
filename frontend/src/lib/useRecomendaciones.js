@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 // llamar a Gemini en cada clic). Cada combinación de filtros se guarda para no repetir la llamada.
 const ESPERA_MS = 1200;
 
-export function useRecomendaciones({ activo, filtros, hayDatos, version }) {
+export function useRecomendaciones({ activo, filtros, hayDatos, version, carga }) {
   const [resultado, setResultado] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
@@ -14,6 +14,7 @@ export function useRecomendaciones({ activo, filtros, hayDatos, version }) {
   const turno = useRef(0); // descarta respuestas viejas si el usuario ya cambió los filtros
 
   const cuerpo = {
+    carga, // carga del historial que está en pantalla
     base: filtros.base,
     mes: filtros.mes !== 'todos' ? filtros.mes : null,
     tour: filtros.tour,

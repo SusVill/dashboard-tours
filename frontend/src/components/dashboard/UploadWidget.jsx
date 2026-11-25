@@ -1,22 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { CircleCheck, FileSpreadsheet, LoaderCircle, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
+import { CircleCheck, FileSpreadsheet, History, LoaderCircle, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatoFecha } from '@/lib/analytics';
 
-// Ventana para subir el reporte de Bókun. Cada archivo REEMPLAZA los datos anteriores.
+// Ventana para subir el reporte de Bókun. Cada archivo se guarda como una carga nueva del historial.
 export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDatos }) {
   const [estado, setEstado] = useState('inicio'); // inicio | subiendo | exito | error
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState('');
-  const [confirmarVaciar, setConfirmarVaciar] = useState(false);
 
   useEffect(() => {
     if (abierto) {
       setEstado('inicio');
       setResultado(null);
       setError('');
-      setConfirmarVaciar(false);
     }
   }, [abierto]);
 
@@ -37,18 +35,7 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
       const r = await api('/api/upload', { method: 'POST', formData });
       setResultado(r);
       setEstado('exito');
-      await onUploadSuccess?.();
-    } catch (e) {
-      setError(e.message);
-      setEstado('error');
-    }
-  };
-
-  const vaciar = async () => {
-    try {
-      await api('/api/reservas', { method: 'DELETE' });
-      await onUploadSuccess?.();
-      onCerrar();
+      await onUploadSuccess?.(r);
     } catch (e) {
       setError(e.message);
       setEstado('error');
@@ -110,9 +97,9 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
               </div>
 
               {hayDatos && (
-                <p className="flex gap-2 text-xs text-amber-200/90 bg-amber-950/30 border border-amber-900/50 rounded-lg px-3 py-2">
-                  <TriangleAlert className="h-4 w-4 shrink-0" />
-                  El archivo nuevo reemplaza por completo los datos actuales. El dashboard mostrará solo lo que venga en él.
+                <p className="flex gap-2 text-xs text-marino-300 bg-marino-950/60 border border-marino-800 rounded-lg px-3 py-2">
+                  <History className="h-4 w-4 shrink-0 text-marino-400" />
+                  El archivo se guarda como una carga nueva y el dashboard mostrará solo lo que venga en él. Las cargas anteriores siguen disponibles en el Historial.
                 </p>
               )}
             </>
@@ -131,7 +118,7 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
               <div className="flex items-center gap-3">
                 <CircleCheck className="h-8 w-8 text-verde-400 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">Datos actualizados</p>
+                  <p className="text-sm font-medium">Carga guardada</p>
                   <p className="text-xs text-marino-400 truncate flex items-center gap-1">
                     <FileSpreadsheet className="h-3.5 w-3.5" /> {resultado.archivo}
                   </p>
@@ -166,19 +153,7 @@ export default function UploadWidget({ abierto, onCerrar, onUploadSuccess, hayDa
         </div>
 
         <div className="flex items-center justify-between gap-3 p-5 border-t border-marino-800">
-          {hayDatos && estado !== 'exito' ? (
-            confirmarVaciar ? (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-marino-300">¿Borrar todos los datos?</span>
-                <button onClick={vaciar} className="px-2.5 py-1.5 rounded-md bg-red-600 hover:bg-red-500 font-medium">Sí, borrar</button>
-                <button onClick={() => setConfirmarVaciar(false)} className="px-2.5 py-1.5 rounded-md hover:bg-marino-800">No</button>
-              </div>
-            ) : (
-              <button onClick={() => setConfirmarVaciar(true)} disabled={estado === 'subiendo'} className="inline-flex items-center gap-1.5 text-xs text-marino-400 hover:text-red-300 disabled:opacity-40">
-                <Trash2 className="h-3.5 w-3.5" /> Vaciar datos
-              </button>
-            )
-          ) : <span />}
+          <span />
           <button
             onClick={onCerrar}
             disabled={estado === 'subiendo'}

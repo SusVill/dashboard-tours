@@ -1,8 +1,8 @@
 import React from 'react';
-import { FileSpreadsheet, LogOut, Upload } from 'lucide-react';
+import { FileSpreadsheet, History, LogOut, Upload } from 'lucide-react';
 import { formatoFecha } from '@/lib/analytics';
 
-export default function Header({ usuario, ultimaCarga, onSubir, onLogout }) {
+export default function Header({ usuario, cargaActual, totalCargas = 0, onSubir, onHistorial, onLogout }) {
   const iniciales = (usuario?.nombre || usuario?.usuario || '?')
     .split(' ')
     .map((p) => p[0])
@@ -22,16 +22,26 @@ export default function Header({ usuario, ultimaCarga, onSubir, onLogout }) {
           </p>
         </div>
 
-        {ultimaCarga && (
-          <div className="hidden md:flex items-center gap-2 text-xs text-marino-400 bg-marino-900 border border-marino-800 rounded-lg px-3 py-1.5 min-w-0" title={ultimaCarga.nombre_archivo}>
+        {cargaActual && (
+          <div className="hidden md:flex items-center gap-2 text-xs text-marino-400 bg-marino-900 border border-marino-800 rounded-lg px-3 py-1.5 min-w-0" title={cargaActual.nombre_archivo}>
             <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-marino-500" />
-            <span className="truncate max-w-56">{ultimaCarga.nombre_archivo}</span>
+            <span className="truncate max-w-56">{cargaActual.nombre_archivo}</span>
             <span className="text-marino-600">·</span>
-            <span className="shrink-0">subido {formatoFecha(ultimaCarga.creado)}</span>
+            <span className="shrink-0">subido {formatoFecha(cargaActual.creado)}</span>
           </div>
         )}
 
         <div className="flex items-center gap-2 shrink-0">
+          {totalCargas > 0 && (
+            <button
+              onClick={onHistorial}
+              className="inline-flex items-center gap-2 px-3 py-2 bg-marino-800 hover:bg-marino-700 rounded-lg text-sm font-medium transition-colors"
+            >
+              <History className="h-4 w-4" />
+              <span className="hidden sm:inline">Historial</span>
+              <span className="text-xs text-marino-400 tabular-nums">{totalCargas}</span>
+            </button>
+          )}
           <button
             onClick={onSubir}
             className="inline-flex items-center gap-2 px-3 py-2 bg-verde-500 hover:bg-verde-400 text-marino-950 rounded-lg text-sm font-semibold transition-colors"

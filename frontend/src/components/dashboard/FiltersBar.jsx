@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { CalendarCheck, CalendarX, RotateCcw, ShoppingCart } from 'lucide-react';
-import { BASES, campoFecha, esCancelada, nombreMes } from '@/lib/analytics';
+import { BASES, campoFecha, esCancelada, formatoFecha, nombreMes } from '@/lib/analytics';
 
 function Select({ label, value, onChange, children }) {
   return (
@@ -26,7 +26,7 @@ const AYUDA = {
 
 const unicos = (lista) => [...new Set(lista.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
-export default function FiltersBar({ reservas, filtros, setFiltros, total, onReset }) {
+export default function FiltersBar({ reservas, filtros, setFiltros, total, onReset, cargas = [], cargaId, comparaId, setComparaId }) {
   const campo = campoFecha(filtros.base);
   const meses = useMemo(
     () => unicos(reservas.filter((r) => filtros.base !== 'cancelacion' || esCancelada(r)).map((r) => r[campo]?.slice(0, 7))).reverse(),
@@ -85,6 +85,14 @@ export default function FiltersBar({ reservas, filtros, setFiltros, total, onRes
             <option value="todos">Todas</option>
             <option value="activas">Solo activas</option>
             <option value="canceladas">Solo canceladas</option>
+          </Select>
+        )}
+        {cargas.length > 1 && (
+          <Select label="Comparar con" value={comparaId ?? ''} onChange={(v) => setComparaId(v ? Number(v) : null)}>
+            <option value="">Sin comparar</option>
+            {cargas.filter((c) => c.id !== cargaId).map((c) => (
+              <option key={c.id} value={c.id}>{c.nombre_archivo} · {formatoFecha(c.creado)}</option>
+            ))}
           </Select>
         )}
 

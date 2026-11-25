@@ -62,7 +62,7 @@ app.get('/api/auth/me', auth.requireAuth, (req, res) => {
 app.use('/api', auth.requireAuth);
 
 // ============ Carga del reporte de Bókun ============
-// Cada archivo REEMPLAZA los datos anteriores: el dashboard muestra solo lo que venía en el último archivo.
+// Cada archivo se guarda como una carga nueva del historial; las cargas anteriores no se tocan.
 app.post('/api/upload', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Selecciona un archivo .csv o .xlsx exportado de Bókun.' });
 
@@ -93,10 +93,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
             [req.file.originalname.slice(0, 255), req.usuario.usuario, filas.length, reservas.length, duplicadas, sinId, fechas[0] || null, fechas.at(-1) || null]
         );
 
-        // Se borra lo anterior y se inserta el archivo nuevo, todo en una transacción:
-        // si algo falla, la BD se queda como estaba.
-        await conn.query('DELETE FROM reservaciones');
-
+        // La carga y sus reservas se guardan en una transacción: si algo falla, la BD se queda como estaba.
         const LOTE = 500;
         for (let i = 0; i < reservas.length; i += LOTE) {
             const lote = reservas.slice(i, i + LOTE).map((r) => COLUMNAS.map((c) => (c === 'carga_id' ? carga.insertId : r[c])));
@@ -105,7 +102,8 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
         await conn.commit();
         res.json({
-            message: 'Datos reemplazados con el nuevo archivo',
+            message: 'Carga guardada en el historial',
+            cargaId: carga.insertId,
             archivo: req.file.originalname,
             filasArchivo: filas.length,
             totalProcesados: reservas.length,
@@ -119,26 +117,65 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
     } catch (error) {
         await conn.rollback();
         console.error('Error guardando el archivo:', error);
-        res.status(500).json({ error: 'Error al guardar en la base de datos: ' + error.message });
+        const msg = error.code === 'ER_DUP_ENTRY'
+            ? 'La base de datos todavía no está preparada para el historial. Ejecuta npm run setup-db en la carpeta backend y vuelve a intentar.'
+            : 'Error al guardar en la base de datos: ' + error.message;
+        res.status(500).json({ error: msg });
     } finally {
         conn.release();
     }
 });
 
-// ============ Lectura de datos ============
-app.get('/api/reservas', async (req, res) => {
-    const [rows] = await pool.query(
-        `SELECT ${COLUMNAS.filter((c) => c !== 'carga_id').join(', ')} FROM reservaciones ORDER BY start_date DESC`
-    );
+// ============ Historial de cargas y lectura de datos ============
+// Solo se listan las cargas que todavía tienen reservas guardadas
+const SQL_CARGAS = `
+    SELECT c.id, c.nombre_archivo, c.usuario, c.filas_archivo, c.insertadas, c.duplicadas, c.sin_id,
+           c.fecha_min, c.fecha_max, c.creado, x.reservas
+    FROM cargas c
+    JOIN (SELECT carga_id, COUNT(*) AS reservas FROM reservaciones GROUP BY carga_id) x ON x.carga_id = c.id
+    ORDER BY c.id DESC`;
+
+// Valida el id de carga recibido; sin id se usa la carga más reciente
+async function resolverCarga(valor) {
+    if (valor !== undefined && valor !== null && valor !== '') {
+        const id = Number(valor);
+        return Number.isInteger(id) && id > 0 ? id : null;
+    }
+    const [[ultima]] = await pool.query('SELECT MAX(carga_id) AS id FROM reservaciones');
+    return ultima?.id || null;
+}
+
+app.get('/api/cargas', async (req, res) => {
+    const [rows] = await pool.query(SQL_CARGAS);
     res.json(rows);
 });
 
 app.get('/api/cargas/ultima', async (req, res) => {
-    const [rows] = await pool.query('SELECT * FROM cargas ORDER BY id DESC LIMIT 1');
+    const [rows] = await pool.query(SQL_CARGAS + ' LIMIT 1');
     res.json(rows[0] || null);
 });
 
-// Vaciar los datos del dashboard (no borra usuarios ni la bitácora de cargas)
+// Reservas de una carga (?carga=ID); sin parámetro, las de la carga más reciente
+app.get('/api/reservas', async (req, res) => {
+    const cargaId = await resolverCarga(req.query.carga);
+    if (!cargaId) return res.json([]);
+    const [rows] = await pool.query(
+        `SELECT ${COLUMNAS.filter((c) => c !== 'carga_id').join(', ')} FROM reservaciones WHERE carga_id = ? ORDER BY start_date DESC`,
+        [cargaId]
+    );
+    res.json(rows);
+});
+
+// Quitar una carga del historial (la bitácora en `cargas` se conserva)
+app.delete('/api/cargas/:id', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Carga no válida.' });
+    const [r] = await pool.query('DELETE FROM reservaciones WHERE carga_id = ?', [id]);
+    if (!r.affectedRows) return res.status(404).json({ error: 'Esa carga ya no está en el historial.' });
+    res.json({ eliminadas: r.affectedRows });
+});
+
+// Vaciar todo el historial (no borra usuarios ni la bitácora de cargas)
 app.delete('/api/reservas', async (req, res) => {
     const [r] = await pool.query('DELETE FROM reservaciones');
     res.json({ eliminadas: r.affectedRows });
@@ -153,13 +190,15 @@ const CACHE_IA_MAX = 200;
 
 app.post('/api/recomendaciones', async (req, res) => {
     // Se respetan los mismos filtros que el usuario tiene en pantalla
-    const { base, mes, tour, canal, pregunta } = req.body || {};
+    const { base, mes, tour, canal, pregunta, carga } = req.body || {};
+    const cargaId = await resolverCarga(carga);
+    if (!cargaId) return res.status(400).json({ error: 'No hay datos para analizar. Sube primero un reporte de Bókun.' });
     // Columna de fecha según la base elegida en el dashboard (lista cerrada: no se arma SQL con texto del usuario)
     const campos = { tour: 'start_date', compra: 'creation_date', cancelacion: 'cancellation_date' };
     const campo = campos[base] || 'start_date';
     let sql = 'SELECT tour_normalizado, modalidad, start_date, creation_date, cancellation_date, status, total_participants, total_price_with_discount, currency, channel_title, affiliate_commission FROM reservaciones';
-    const where = [];
-    const params = [];
+    const where = ['carga_id = ?'];
+    const params = [cargaId];
     if (base === 'cancelacion') where.push("status LIKE '%CANCEL%'");
     if (mes && /^\d{4}-\d{2}$/.test(mes)) {
         where.push(`DATE_FORMAT(${campo}, '%Y-%m') = ?`);
@@ -173,7 +212,7 @@ app.post('/api/recomendaciones', async (req, res) => {
         where.push('channel_title = ?');
         params.push(canal);
     }
-    if (where.length) sql += ' WHERE ' + where.join(' AND ');
+    sql += ' WHERE ' + where.join(' AND ');
     const [rows] = await pool.query(sql, params);
     if (!rows.length) return res.status(400).json({ error: 'No hay datos para analizar. Sube primero un reporte de Bókun.' });
 
@@ -210,7 +249,8 @@ app.listen(PORT, async () => {
     await probarConexion();
     // Crea/ajusta las tablas automáticamente al arrancar (no borra datos)
     try {
-        await prepararEsquema({ log: () => {} });
+        // Solo se muestran los avisos (⚠) para no llenar la consola
+        await prepararEsquema({ log: (m) => m.startsWith('⚠') && console.warn(m) });
     } catch (e) {
         console.error('⚠ No se pudo preparar el esquema de la BD:', e.message);
     }

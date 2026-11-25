@@ -1,6 +1,6 @@
 // Prepara la base de datos: crea tablas que falten y corrige `reservaciones`.
 // Uso:  npm run setup-db             -> crea/ajusta sin borrar datos
-//       npm run setup-db -- --limpiar -> además VACÍA reservaciones (quita los duplicados viejos)
+//       npm run setup-db -- --limpiar -> además VACÍA reservaciones (borra todo el historial de cargas)
 const fs = require('fs');
 const path = require('path');
 const { pool } = require('../db');
@@ -14,12 +14,12 @@ async function columnas(tabla) {
     return new Set(rows.map((r) => r.c));
 }
 
-async function tienePrimaryKey(tabla) {
+async function columnasLlavePrimaria(tabla) {
     const [rows] = await pool.query(
-        "SELECT 1 FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_TYPE = 'PRIMARY KEY'",
+        "SELECT COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION",
         [tabla]
     );
-    return rows.length > 0;
+    return rows.map((r) => r.c);
 }
 
 async function prepararEsquema({ limpiar = false, log = console.log } = {}) {
@@ -90,23 +90,45 @@ async function prepararEsquema({ limpiar = false, log = console.log } = {}) {
         log('✔ Tabla reservaciones vaciada. Sube de nuevo tu CSV de Bókun desde el dashboard.');
     }
 
-    if (!(await tienePrimaryKey('reservaciones'))) {
+    // Historial de cargas: las reservas que se guardaron antes sin carga se asignan a la
+    // carga más reciente (o a una carga "Datos anteriores" si la bitácora está vacía).
+    const [[{ sueltas }]] = await pool.query('SELECT COUNT(*) AS sueltas FROM reservaciones WHERE carga_id IS NULL');
+    if (Number(sueltas) > 0) {
+        const [[ultima]] = await pool.query('SELECT id FROM cargas ORDER BY id DESC LIMIT 1');
+        let cargaId = ultima?.id;
+        if (!cargaId) {
+            const [r] = await pool.query(
+                `INSERT INTO cargas (nombre_archivo, filas_archivo, insertadas, fecha_min, fecha_max)
+                 SELECT 'Datos anteriores', COUNT(*), COUNT(*), MIN(start_date), MAX(start_date) FROM reservaciones WHERE carga_id IS NULL`
+            );
+            cargaId = r.insertId;
+        }
+        await pool.query('UPDATE reservaciones SET carga_id = ? WHERE carga_id IS NULL', [cargaId]);
+        log(`✔ ${sueltas} reservas sin carga asignadas a la carga ${cargaId}`);
+    }
+
+    // Llave primaria (carga_id, id): la misma reserva puede estar en varias cargas,
+    // pero no repetida dentro de una misma carga.
+    const llave = await columnasLlavePrimaria('reservaciones');
+    if (llave.join(',') === 'carga_id,id') {
+        log('✔ reservaciones ya tiene la llave del historial (carga_id, id)');
+    } else {
         const [[{ dup }]] = await pool.query(
-            'SELECT COUNT(*) - COUNT(DISTINCT id) AS dup FROM reservaciones'
+            'SELECT COUNT(*) - COUNT(DISTINCT carga_id, id) AS dup FROM reservaciones'
         );
         if (Number(dup) > 0) {
-            log(`⚠ reservaciones no tiene llave primaria y hay ${dup} filas duplicadas (esta era la causa de la duplicación).`);
-            log('  Corre:  npm run setup-db -- --limpiar   y vuelve a subir el CSV.');
+            log(`⚠ Hay ${dup} reservas repetidas dentro de una misma carga; no se pudo preparar el historial.`);
+            log('  Corre:  npm run setup-db -- --limpiar   y vuelve a subir el reporte.');
         } else {
             try {
-                await pool.query('ALTER TABLE reservaciones ADD PRIMARY KEY (id)');
-                log('✔ Llave primaria agregada a reservaciones.id (ya no se podrán duplicar)');
+                await pool.query(
+                    `ALTER TABLE reservaciones ${llave.length ? 'DROP PRIMARY KEY, ' : ''}MODIFY carga_id INT NOT NULL, ADD PRIMARY KEY (carga_id, id)`
+                );
+                log('✔ Llave primaria (carga_id, id) lista: cada carga se guarda en el historial');
             } catch (e) {
-                log(`⚠ No se pudo agregar la llave primaria (${e.message}). La carga del CSV igual evita duplicados.`);
+                log(`⚠ No se pudo cambiar la llave primaria (${e.message}).`);
             }
         }
-    } else {
-        log('✔ reservaciones ya tiene llave primaria');
     }
 
     const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM usuarios');
