@@ -31,6 +31,9 @@ export async function api(path, { method = 'GET', body, formData } = {}) {
     setToken(null);
     onUnauthorized();
   }
-  if (!res.ok) throw new Error(data?.error || `Error ${res.status}`);
+  if (!res.ok) {
+    const sinRespuesta = { 502: 'El servidor no respondió. Intenta de nuevo en un momento.', 503: 'El servidor no está disponible en este momento.', 504: 'El servidor tardó demasiado en responder. Intenta de nuevo.' };
+    throw new Error(data?.error || sinRespuesta[res.status] || `Error ${res.status}`);
+  }
   return data;
 }

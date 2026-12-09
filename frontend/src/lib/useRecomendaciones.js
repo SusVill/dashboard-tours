@@ -5,6 +5,8 @@ import { api } from '@/lib/api';
 // Se generan solas al cargar los datos y cada vez que cambian los filtros (con una pausa para no
 // llamar a Gemini en cada clic). Cada combinación de filtros se guarda para no repetir la llamada.
 const ESPERA_MS = 1200;
+const CONSULTA_MS = 3000; // cada cuánto se pregunta al servidor si el análisis ya está listo
+const LIMITE_MS = 6 * 60000;
 
 export function useRecomendaciones({ activo, filtros, hayDatos, version, carga }) {
   const [resultado, setResultado] = useState(null);
@@ -31,7 +33,22 @@ export function useRecomendaciones({ activo, filtros, hayDatos, version, carga }
       setCargando(true);
       setError('');
       try {
-        const r = await api('/api/recomendaciones', { method: 'POST', body: { ...JSON.parse(clave), pregunta: pregunta || undefined, forzar: forzar || undefined } });
+        let r = await api('/api/recomendaciones', { method: 'POST', body: { ...JSON.parse(clave), pregunta: pregunta || undefined, forzar: forzar || undefined } });
+        // El análisis corre en segundo plano en el servidor: se consulta hasta que esté listo
+        if (r?.trabajo) {
+          const id = r.trabajo;
+          const inicio = Date.now();
+          for (;;) {
+            await new Promise((ok) => setTimeout(ok, CONSULTA_MS));
+            if (mio !== turno.current) return; // el usuario ya cambió los filtros
+            const estado = await api(`/api/recomendaciones/${encodeURIComponent(id)}`);
+            if (estado.estado === 'listo') {
+              r = estado.resultado;
+              break;
+            }
+            if (Date.now() - inicio > LIMITE_MS) throw new Error('El análisis tardó demasiado. Intenta de nuevo en unos minutos.');
+          }
+        }
         if (mio !== turno.current) return;
         if (!pregunta) cache.current.set(clave, r);
         setResultado(r);

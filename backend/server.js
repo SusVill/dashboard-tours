@@ -226,15 +226,42 @@ app.post('/api/recomendaciones', async (req, res) => {
         return res.json({ ...guardado.resultado, desdeCache: true });
     }
 
-    try {
-        const resultado = await generarRecomendaciones(rows, { pregunta, base: campos[base] ? base : 'tour' });
-        if (cacheIa.size >= CACHE_IA_MAX) cacheIa.delete(cacheIa.keys().next().value);
-        cacheIa.set(clave, { resultado, cuando: Date.now() });
-        res.json(resultado);
-    } catch (e) {
-        console.error('Gemini:', e.message);
-        res.status(e.status || 502).json({ error: 'No se pudieron generar recomendaciones: ' + e.message });
-    }
+    // Gemini puede tardar más de un minuto y el proxy del hosting corta las peticiones largas (error 504).
+    // Por eso el análisis corre en segundo plano: se responde al instante con un id de trabajo
+    // y el frontend consulta GET /api/recomendaciones/:id hasta que esté listo.
+    // Si ya hay un trabajo en curso con la misma consulta, se reutiliza.
+    const enCurso = [...trabajosIa.values()].find((t) => t.clave === clave && t.estado === 'pendiente');
+    if (enCurso) return res.status(202).json({ trabajo: enCurso.id });
+
+    const trabajo = { id: crypto.randomUUID(), clave, estado: 'pendiente', creado: Date.now() };
+    trabajosIa.set(trabajo.id, trabajo);
+    limpiarTrabajos();
+    generarRecomendaciones(rows, { pregunta, base: campos[base] ? base : 'tour' })
+        .then((resultado) => {
+            if (cacheIa.size >= CACHE_IA_MAX) cacheIa.delete(cacheIa.keys().next().value);
+            cacheIa.set(clave, { resultado, cuando: Date.now() });
+            Object.assign(trabajo, { estado: 'listo', resultado });
+        })
+        .catch((e) => {
+            console.error('Gemini:', e.message);
+            Object.assign(trabajo, { estado: 'error', status: e.status || 502, error: 'No se pudieron generar recomendaciones: ' + e.message });
+        });
+    res.status(202).json({ trabajo: trabajo.id });
+});
+
+// Trabajos de IA en memoria; se borran 15 minutos después de crearse
+const trabajosIa = new Map();
+function limpiarTrabajos() {
+    const limite = Date.now() - 15 * 60000;
+    for (const [id, t] of trabajosIa) if (t.creado < limite) trabajosIa.delete(id);
+}
+
+app.get('/api/recomendaciones/:id', (req, res) => {
+    const t = trabajosIa.get(req.params.id);
+    if (!t) return res.status(404).json({ error: 'El análisis ya no está disponible. Vuelve a generarlo.' });
+    if (t.estado === 'pendiente') return res.json({ estado: 'pendiente' });
+    if (t.estado === 'error') return res.status(t.status).json({ error: t.error });
+    res.json({ estado: 'listo', resultado: t.resultado });
 });
 
 // ============ Frontend compilado (producción) ============
