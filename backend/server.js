@@ -8,8 +8,10 @@ const cors = require('cors');
 
 const { pool, probarConexion } = require('./db');
 const auth = require('./auth');
-const { leerArchivo, normalizarReservas } = require('./bokun');
+const { leerArchivo } = require('./bokun');
+const bokunApi = require('./bokun-api');
 const { generarRecomendaciones } = require('./gemini');
+const { guardarCarga, COLUMNAS } = require('./cargas');
 const { prepararEsquema } = require('./scripts/setup-db');
 
 const app = express();
@@ -26,11 +28,6 @@ const upload = multer({
     fileFilter: (req, file, cb) => cb(null, /\.(csv|xlsx|xls)$/i.test(file.originalname)),
 });
 
-const COLUMNAS = [
-    'id', 'product_title', 'tour_normalizado', 'modalidad', 'estado_producto', 'start_date', 'status',
-    'total_participants', 'total_price_with_discount', 'currency', 'channel_title', 'affiliate_commission',
-    'discount_amount', 'precio_original', 'moneda_original', 'seller_title', 'creation_date', 'cancellation_date', 'carga_id',
-];
 
 // ============ Autenticación ============
 app.post('/api/auth/login', async (req, res) => {
@@ -82,50 +79,46 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         });
     }
 
-    const { reservas, sinId, fechasInvalidas, duplicadas, convertidas, sinTipoDeCambio } = normalizarReservas(filas);
-    if (!reservas.length) return res.status(400).json({ error: 'Ninguna fila tiene ID de reservación.' });
+    await responderCarga(res, { filas, nombre: req.file.originalname, usuario: req.usuario.usuario });
+});
 
-    const fechas = reservas.map((r) => r.start_date).filter(Boolean).sort();
-    const conn = await pool.getConnection();
+// Responde con el resumen de la carga o con el error que corresponda
+async function responderCarga(res, datos) {
     try {
-        await conn.beginTransaction();
+        res.json(await guardarCarga(datos));
+    } catch (e) {
+        if (e.causa || !e.status) console.error('Error guardando la carga:', e.causa || e);
+        res.status(e.status || 500).json({ error: e.message });
+    }
+}
 
-        const [carga] = await conn.execute(
-            `INSERT INTO cargas (nombre_archivo, usuario, filas_archivo, insertadas, duplicadas, sin_id, fecha_min, fecha_max)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [req.file.originalname.slice(0, 255), req.usuario.usuario, filas.length, reservas.length, duplicadas, sinId, fechas[0] || null, fechas.at(-1) || null]
-        );
+// ============ Conexión directa con Bókun ============
+app.get('/api/bokun/estado', (req, res) => res.json(bokunApi.estado()));
 
-        // La carga y sus reservas se guardan en una transacción: si algo falla, la BD se queda como estaba.
-        const LOTE = 500;
-        for (let i = 0; i < reservas.length; i += LOTE) {
-            const lote = reservas.slice(i, i + LOTE).map((r) => COLUMNAS.map((c) => (c === 'carga_id' ? carga.insertId : r[c])));
-            await conn.query(`INSERT INTO reservaciones (${COLUMNAS.join(', ')}) VALUES ?`, [lote]);
-        }
+const esFecha = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
+let sincronizando = false;
 
-        await conn.commit();
-        res.json({
-            message: 'Carga guardada en el historial',
-            cargaId: carga.insertId,
-            archivo: req.file.originalname,
-            filasArchivo: filas.length,
-            totalProcesados: reservas.length,
-            duplicadasEnArchivo: duplicadas,
-            sinId,
-            fechasInvalidas,
-            convertidas,
-            sinTipoDeCambio,
-            periodo: { desde: fechas[0] || null, hasta: fechas.at(-1) || null },
-        });
-    } catch (error) {
-        await conn.rollback();
-        console.error('Error guardando el archivo:', error);
-        const msg = error.code === 'ER_DUP_ENTRY'
-            ? 'La base de datos todavía no está preparada para el historial. Ejecuta npm run setup-db en la carpeta backend y vuelve a intentar.'
-            : 'Error al guardar en la base de datos: ' + error.message;
-        res.status(500).json({ error: msg });
+app.post('/api/bokun/sincronizar', async (req, res) => {
+    const est = bokunApi.estado();
+    if (!est.disponible) return res.status(400).json({ error: est.motivo || 'La conexión con Bókun no está activada en este servidor.' });
+
+    const { desde, hasta, base = 'tour' } = req.body || {};
+    if (!esFecha(desde) || !esFecha(hasta) || desde > hasta) return res.status(400).json({ error: 'Elige un periodo válido.' });
+    if (Date.parse(hasta) - Date.parse(desde) > 731 * 86400000) return res.status(400).json({ error: 'El periodo máximo es de 2 años.' });
+    if (!['tour', 'compra'].includes(base)) return res.status(400).json({ error: 'Base de fecha no válida.' });
+    if (sincronizando) return res.status(409).json({ error: 'Ya hay una sincronización en curso. Espera unos segundos.' });
+
+    sincronizando = true;
+    try {
+        const items = await bokunApi.buscarReservas({ desde, hasta, base });
+        const filas = bokunApi.aFilas(items);
+        const etiqueta = est.modo === 'demo' ? 'Bókun DEMO' : 'Bókun API';
+        await responderCarga(res, { filas, nombre: `${etiqueta} · ${base === 'compra' ? 'compras' : 'tours'} ${desde} a ${hasta}`, usuario: req.usuario.usuario, origen: 'api' });
+    } catch (e) {
+        console.error('Error sincronizando con Bókun:', e);
+        res.status(e.status || 502).json({ error: 'No se pudo traer la información de Bókun: ' + e.message });
     } finally {
-        conn.release();
+        sincronizando = false;
     }
 });
 

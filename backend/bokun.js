@@ -240,4 +240,4 @@ function normalizarReservas(filas) {
     return { reservas: [...porId.values()], sinId, fechasInvalidas, duplicadas, convertidas, sinTipoDeCambio };
 }
 
-module.exports = { leerArchivo, normalizarReservas, unirFechaHora, parsearFecha, parsearNumero, clasificarTour, normalizarEncabezado };
+module.exports = { catalogoTours, leerArchivo, normalizarReservas, unirFechaHora, parsearFecha, parsearNumero, clasificarTour, normalizarEncabezado };
