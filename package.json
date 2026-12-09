@@ -1,0 +1,12 @@
+{
+  "name": "mismaloya-dashboard",
+  "private": true,
+  "description": "Dashboard de inteligencia de negocios de Mismaloya Xtreme. Una sola app de Node.js sirve la API y el frontend compilado.",
+  "scripts": {
+    "build": "npm ci --prefix frontend --include=dev && npm run build --prefix frontend && npm ci --prefix backend --omit=dev",
+    "start": "node backend/server.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

@@ -13,6 +13,9 @@ const { generarRecomendaciones } = require('./gemini');
 const { prepararEsquema } = require('./scripts/setup-db');
 
 const app = express();
+// En Hostinger la app corre detrás de un proxy: así req.ip es la IP real del usuario
+// (la usa el límite de intentos de inicio de sesión)
+app.set('trust proxy', 1);
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }));
 app.use(express.json({ limit: '100kb' }));
 
@@ -233,6 +236,18 @@ app.post('/api/recomendaciones', async (req, res) => {
         res.status(e.status || 502).json({ error: 'No se pudieron generar recomendaciones: ' + e.message });
     }
 });
+
+// ============ Frontend compilado (producción) ============
+// Si existe frontend/dist (npm run build en la raíz), esta misma app sirve el dashboard:
+// un solo subdominio para la página y la API, sin configurar CORS.
+const DIST = path.join(__dirname, '..', 'frontend', 'dist');
+if (require('fs').existsSync(path.join(DIST, 'index.html'))) {
+    app.use(express.static(DIST, { index: false, maxAge: '1h' }));
+    app.use((req, res, next) => {
+        if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+        res.sendFile(path.join(DIST, 'index.html'));
+    });
+}
 
 // Manejo de errores (Express 5 captura los errores de funciones async)
 app.use((err, req, res, next) => {

@@ -65,3 +65,12 @@ Vite redirige `/api` al backend automáticamente (`vite.config.js`).
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Recomendaciones con IA |
 
 **Nunca subas `backend/.env` a GitHub.**
+
+## Publicar en Hostinger (App web de Node.js)
+
+Una sola app sirve la API y el dashboard compilado, en un subdominio (por ejemplo `dashboard.mismaloyaxtreme.com`).
+
+- Comando de compilación: `npm run build` (en la raíz del repositorio)
+- Comando de inicio: `npm start` (equivale a `node backend/server.js`)
+- Variables de entorno: las mismas de `backend/.env.example`, capturadas en el panel de la app. `FRONTEND_URL` debe ser la dirección del subdominio con `https://`.
+- Las tablas se crean o ajustan solas al arrancar. Los usuarios se crean con `npm run crear-usuario` desde un equipo con acceso a la base de datos.
